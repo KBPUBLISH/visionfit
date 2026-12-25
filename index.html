@@ -13,14 +13,22 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 .block .art{width:77px;aspect-ratio:1.5;border-radius:6px}.block span,.entry span{flex:1;overflow-wrap:anywhere}.line em{display:block;font-size:13px;font-weight:400;color:#666;font-style:normal}.block{padding:10px 0}.train .inset{padding-top:4px}.train .btn{margin:16px 0 4px}.meter{height:7px;background:#eee;border-radius:20px;overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;background:var(--y)}#timer{font-size:62px}.coachCue{padding:28px 0}.coachCue h2{margin-top:14px;font-size:41px;max-width:340px}.coachCue small{border-bottom:3px solid var(--y)}.mix{background:#101010;color:#fff}.mix .inset{padding-top:8px}.mix small{color:var(--y)}.album{width:min(100%,39dvh);margin:22px auto;display:block;border-radius:10px}.mix p{font-size:13px;color:#bbb;margin:4px 0}.controls,.fileBtn{justify-content:center}.controls{gap:38px;margin:14px auto}.controls .disc{width:60px;height:60px;font-size:20px}#seek{accent-color:var(--y);padding:0}.fileBtn,.photoBox{position:relative;cursor:pointer;overflow:hidden}.fileBtn input,.photoBox input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.fileBtn{padding:12px;border:1px solid #666;border-radius:50px}.mix .line{border:0}.mealHero{background:url(Lunch.png) center/cover;height:185px}.macros{border:0;font-size:13px}.macros b{display:block;font-size:19px}.entry b{font-size:14px}.photoBox{margin-top:16px;height:160px;background:url(Lunch.png) center/cover;border-radius:10px;justify-content:center}.photoBox img{position:absolute;width:100%;height:100%;object-fit:cover}.photoBox span{position:relative;background:white;padding:10px 18px;border-radius:30px}.sample{font-size:13px;border-bottom:3px solid var(--y)}#kind{display:block;width:100%;font-size:17px;border:1px solid #ccc;padding:12px;border-radius:10px;margin-top:5px;background:white;color:black}dialog{width:min(90%,420px);border:0;border-radius:20px;padding:22px}dialog::backdrop{background:#0009}
 .home .feature{height:clamp(288px,40dvh,400px)}.home .line{padding:14px 0}.home .inset{padding:17px 20px}.home .numbers{padding:12px 0}.coach .feature{background:radial-gradient(ellipse at center,#373222,#0d0d0d 72%)}.coach .feature .art{display:none}.coach .feature:before{content:'';position:absolute;top:9%;height:46%;width:100%;background:repeating-linear-gradient(90deg,var(--y) 0 3px,transparent 3px 7px);clip-path:polygon(0 48%,10% 42%,14% 26%,18% 43%,24% 35%,27% 20%,32% 43%,37% 33%,42% 2%,45% 15%,48% 39%,54% 18%,57% 0,62% 35%,67% 41%,72% 21%,76% 38%,80% 29%,86% 44%,93% 40%,100% 49%,100% 52%,94% 59%,88% 55%,80% 73%,75% 62%,72% 84%,67% 60%,61% 71%,57% 100%,53% 78%,48% 61%,44% 86%,42% 97%,36% 63%,32% 59%,27% 86%,23% 65%,18% 57%,14% 75%,10% 58%,0 52%)}.coach .feature:after{background:linear-gradient(0deg,#000,transparent 50%)}.coach:has([aria-checked=false]) .feature:before{opacity:.35;transform:scaleY(.14)}.train .inset{padding-bottom:0}.train .block{padding:8px 0}.train .line:not(.block){padding:12px 0}.train .feature{height:min(61vw,286px)}.train .btn{margin:10px 0 0}.train .strip{padding:9px 20px}
 .slide .figure:not(.alt){width:min(14.4dvh,30vw,136px);background-position-y:56%}</style>
+<link rel="stylesheet" href="scanner.css">
 <header><nav><button class="logo" onclick="jump(0)"><svg viewBox="0 0 54 36"><path d="M0 3H15L25 20 17 32ZM19 34L41 1H54L31 34Z"/></svg>VisionFit</button><div id="topTools"></div></nav></header>
 <dialog id="sheet"></dialog><main><div class="steps" id="steps"></div><section id="app"></section><footer class="row"><span class="sub">Local demo · Changes last until refresh</span><button class="reset" onclick="resetDemo()">Reset demo</button></footer></main>
+<script src="scanner.js"></script>
 <script>
 const $=id=>document.getElementById(id),names=['Waist','Chest','Upper arm','Thigh'],sample=[91,102,34,55,83,108,37,58],months=['Start','3 mo','6 mo','9 mo','12 mo'],positions=[145,393,641,893,1144,1397]
 let vals=sample.slice(),photos=[],step=3,month=2,spin,scan,custom=false,focusName='Build strength'
+let heightCm=168,scanSex='female',scanBusy=false
+function revokePhoto(url){if(url&&String(url).startsWith('blob:'))URL.revokeObjectURL(url)}
+function photoSrc(j){return photos[j]|| (j?'samples/side.jpg':'samples/front.jpg')}
 function figure(i){
  let src=i===0?photos[0]:i===5?photos[1]:null
  return '<span class="figure" style="--pos:'+((positions[i]-122)/1292*100)+'%;'+(src?'background:none':'')+'">'+(src?'<img alt="Selected photo" src="'+src+'">':'')+'</span>'
+}
+function photoPreview(j){
+ return photos[j]?'<span class="photoFrame"><img alt="'+(j?'Side':'Front')+' photo" src="'+photos[j]+'"></span>':figure(j?5:0)
 }
 const icons=[
 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -57,14 +65,140 @@ function go(n){
  ;[capture,analyze,goals,timeline,planPage][n]();window.scrollTo(0,0)
 }
 function layout(title,left,right){$('app').innerHTML='<h1>'+title+'</h1><div class="grid">'+left+'<aside>'+right+'</aside></div>'}
-function pair(scanning=false){return '<div class="photos">'+[0,1].map((j)=>'<div class="shot '+(scanning?'scan':'')+'"><small>'+(j?'Side':'Front')+'</small>'+figure(j?5:0)+(scanning?'':'<label>'+(photos[j]?'Replace':'Select')+' photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label><label class="camera">Use camera<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label>')+'</div>').join('')+'</div>'}
-function loadPhoto(e,j){let f=e.files[0];if(!f)return;let url=URL.createObjectURL(f),img=new Image();img.onload=()=>{if(photos[j])URL.revokeObjectURL(photos[j]);photos[j]=url;if(!step)capture()};img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')};img.src=url}
+function pair(scanning=false){return '<div class="photos">'+[0,1].map((j)=>'<div class="shot '+(scanning?'scan ':'')+(photos[j]?'photoReady':'')+'"><small>'+(j?'Side':'Front')+'</small>'+photoPreview(j)+(scanning?'':'<label>'+(photos[j]?'Replace':'Select')+' photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label><label class="camera">Use camera<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label>')+'</div>').join('')+'</div>'}
+function loadPhoto(e,j){let f=e.files[0];if(!f)return;let url=URL.createObjectURL(f),img=new Image();img.onload=()=>{revokePhoto(photos[j]);photos[j]=url;VFScan.reset();if(!step)capture();if(photos[0]&&photos[1])autoDetect()};img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')};img.src=url}
+function applyScanToVals(){
+ const m=VFScan.state.measures;if(!m)return
+ const today=[m.waist.circCm,m.chest.circCm,m.bicep.circCm,m.thigh.circCm].map(v=>+v.toFixed(1))
+ const deltas=sample.slice(4).map((t,i)=>+(t-sample[i]).toFixed(1))
+ vals=today.concat(today.map((v,i)=>+(v+deltas[i]).toFixed(1)))
+ custom=true
+}
+async function autoDetect(){
+ if(scanBusy)return
+ if(!(photos[0]&&photos[1])){photos[0]='samples/front.jpg';photos[1]='samples/side.jpg'}
+ scanBusy=true
+ VFScan.setHeight(heightCm);VFScan.setSex(scanSex)
+ try{await VFScan.analyzePair(photos[0],photos[1]);applyScanToVals()}
+ catch(err){console.warn(err);VFScan.state.error=err&&err.message?err.message:'Scan failed.'}
+ scanBusy=false
+ if(step===0)capture()
+ if(step===1)analyze()
+}
+async function startScan(){
+ if(!(photos[0]&&photos[1])){photos[0]='samples/front.jpg';photos[1]='samples/side.jpg'}
+ go(1)
+}
 function capture(){
- layout('Front & side photos', '<div class="panel pad">'+pair()+'</div>', '<div class="panel pad dark"><span class="kicker">01 / Photo setup</span><h2>Head to toe</h2><p>Stand against a plain wall. Keep the camera level and far enough back to include your feet.</p><p>Face forward with arms relaxed, then turn 90° without moving the camera.</p><button class="btn" onclick="go(1)">'+(photos.filter(Boolean).length===2?'Preview scan':'Try sample scan')+' →</button><p class="small">Two sample views are ready. Replace either with a photo from your device. Refreshing clears your changes.</p></div>')
+ layout('Front & side photos', '<div class="panel pad">'+pair()+'<div class="heightRow"><label>Height (cm)<input id="heightCm" type="number" min="90" max="230" step="0.5" value="'+heightCm+'" onchange="heightCm=+this.value||168;VFScan.setHeight(heightCm)"></label><label>Estimate<select id="scanSex" onchange="scanSex=this.value;VFScan.setSex(scanSex)"><option value="female"'+(scanSex==='female'?' selected':'')+'>Female</option><option value="male"'+(scanSex==='male'?' selected':'')+'>Male</option></select></label></div><div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button></div><p class="small" id="scanHint">'+(scanBusy?'Detecting pose and silhouette…':VFScan.state.measures?'Scan ready. Open Body scan to fine-tune the calipers.':'Upload both photos to run the on-device scan automatically.')+'</p></div>', '<div class="panel pad dark"><span class="kicker">01 / Photo setup</span><h2>Head to toe</h2><p>Stand against a plain wall. Keep the camera level and far enough back to include your feet.</p><p>Face forward with arms relaxed, then turn 90° without moving the camera.</p><button class="btn" onclick="startScan()">'+(photos.filter(Boolean).length===2?'Preview scan':'Try sample scan')+' →</button><p class="small">Two sample views are ready. Replace either with a photo from your device. Scanning stays on this device. Refreshing clears your changes.</p></div>')
+}
+function scanViews(){
+ return '<div class="scanBoard">'+['front','side'].map(view=>{
+  const data=VFScan.state.views[view]
+  const src=data?(VFScan.state.cutout?data.cutout:data.photo):photoSrc(view==='side'?1:0)
+  return '<div class="scanStage" data-view="'+view+'"><small>'+(view==='side'?'Side':'Front')+'</small><div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
+ }).join('')+'</div>'
+}
+function refreshMeasures(){
+ const panel=document.querySelector('.panel.dark.pad')
+ if(!panel)return
+ const grid=$('measureGrid'), fat=panel.querySelector('.bf')
+ if(grid)grid.outerHTML=measurePanel().replace(/<p class="bf">[\s\S]*$/,'')
+ const nextFat=VFScan.state.measures&&VFScan.state.measures.bodyFat
+ if(fat)fat.remove()
+ if(nextFat!=null){
+  const p=document.createElement('p'); p.className='bf'
+  p.innerHTML='<b>Body fat estimate</b> · '+VFScan.formatCm(nextFat)+'%'
+  const review=$('review'); if(review)review.before(p)
+ }
+}
+function measurePanel(){
+ const rows=VFScan.measureList()
+ const fat=VFScan.state.measures&&VFScan.state.measures.bodyFat
+ return '<div class="measureGrid" id="measureGrid">'+(rows.length?rows.map(([name,cm])=>'<div class="metric"><small>'+name+'</small><div class="num">'+VFScan.formatCm(cm)+' <small>cm</small></div></div>').join(''):'<p class="small">Measurements appear after Auto-Detect.</p>')+'</div>'+(fat!=null?'<p class="bf"><b>Body fat estimate</b> · '+VFScan.formatCm(fat)+'%</p>':'')
+}
+function paintScan(){
+ document.querySelectorAll('.scanStage').forEach(stage=>{
+  const view=stage.dataset.view, data=VFScan.state.views[view], frame=stage.querySelector('.frame')
+  if(!data||!frame)return
+  frame.querySelectorAll('.dot,.guide,.tag').forEach(n=>n.remove())
+  const canvas=frame.querySelector('canvas.overlay'), img=frame.querySelector('img')
+  const w=img.clientWidth||frame.clientWidth, h=img.clientHeight||Math.round(w*data.height/data.width)
+  canvas.width=data.width; canvas.height=data.height
+  canvas.style.width=w+'px'; canvas.style.height=h+'px'
+  const ctx=canvas.getContext('2d')
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  if(VFScan.state.overlay){
+   const overlay=ctx.createImageData(data.width,data.height)
+   for(let i=0,p=0;i<data.mask.length;i++,p+=4){
+    if(!data.mask[i])continue
+    overlay.data[p]=255;overlay.data[p+1]=218;overlay.data[p+2]=0;overlay.data[p+3]=70
+   }
+   ctx.putImageData(overlay,0,0)
+  }
+  const addDot=(id,edge,x,y,label)=>{
+   const px=x/data.width*100, py=y/data.height*100
+   const dot=document.createElement('button')
+   dot.type='button'; dot.className='dot'+(id==='crown'||id==='feet'?' '+id:'')
+   dot.style.left=px+'%'; dot.style.top=py+'%'
+   dot.setAttribute('aria-label',label)
+   bindDot(dot,view,id,edge)
+   frame.appendChild(dot)
+  }
+  addDot('crown','mid',data.calipers.crown.x,data.calipers.crown.y,'Crown')
+  addDot('feet','mid',data.calipers.feet.x,data.calipers.feet.y,'Feet')
+  VFScan.LEVELS.forEach(level=>{
+   const cal=data.calipers[level]
+   const guide=document.createElement('i'); guide.className='guide'
+   guide.style.left=(Math.min(cal.left,cal.right)/data.width*100)+'%'
+   guide.style.width=(Math.abs(cal.right-cal.left)/data.width*100)+'%'
+   guide.style.top=(cal.y/data.height*100)+'%'
+   frame.appendChild(guide)
+   addDot(level,'left',cal.left,cal.y,level+' left')
+   addDot(level,'right',cal.right,cal.y,level+' right')
+  })
+ })
+}
+function bindDot(dot,view,id,edge){
+ dot.onpointerdown=e=>{
+  e.preventDefault(); dot.setPointerCapture(e.pointerId)
+  const frame=dot.parentElement
+  const move=ev=>{
+   const data=VFScan.state.views[view]; if(!data)return
+   const rect=frame.getBoundingClientRect()
+   const x=(ev.clientX-rect.left)/rect.width*data.width
+   const y=(ev.clientY-rect.top)/rect.height*data.height
+   if(id==='crown'||id==='feet')VFScan.setCaliper(view,id,{x,y})
+   else if(edge==='left')VFScan.setCaliper(view,id,{left:x,y})
+   else VFScan.setCaliper(view,id,{right:x,y})
+   const cal=data.calipers[id]
+   const px=((id==='crown'||id==='feet')?cal.x:edge==='left'?cal.left:cal.right)/data.width*100
+   const py=cal.y/data.height*100
+   dot.style.left=px+'%'; dot.style.top=py+'%'
+   applyScanToVals(); refreshMeasures()
+  }
+  const up=()=>{dot.onpointermove=null;dot.onpointerup=null;paintScan();refreshMeasures()}
+  dot.onpointermove=move; dot.onpointerup=up
+ }
 }
 function analyze(){
- layout('Body scan','<div class="panel pad">'+pair(true)+'</div>','<div class="panel dark pad"><span class="kicker">02 / Scan simulation</span><h2 id="scanTitle">Scanning both views…</h2><p>This preview demonstrates the scan animation. Choose a reference and edit your measurements in the next step.</p><button class="btn" onclick="go(2)" id="review">Skip to goals →</button></div>')
- scan=setTimeout(()=>{document.querySelectorAll('.scan').forEach(e=>e.classList.remove('scan'));$('scanTitle').textContent='Ready for review';$('review').textContent='Choose goals →'},3000)
+ const ready=!!VFScan.state.measures
+ layout('Body scan','<div class="panel pad">'+(ready||scanBusy?scanViews():pair(true))+'<div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button><button type="button" aria-pressed="'+VFScan.state.overlay+'" onclick="VFScan.setOverlay(!VFScan.state.overlay);analyze()">Silhouette overlay</button><button type="button" aria-pressed="'+VFScan.state.cutout+'" onclick="VFScan.setCutout(!VFScan.state.cutout);analyze()">Clean cutout</button></div></div>','<div class="panel dark pad"><span class="kicker">02 / Body scan</span><h2 id="scanTitle">'+(scanBusy?'Scanning both views…':ready?'Ready for review':'Waiting for photos')+'</h2><p>'+(VFScan.state.error?VFScan.state.error:ready?'Drag any cyan or yellow caliper to fine-tune. Circumferences update live from the front and side widths.':'The scanner finds crown, feet, and body edges on both photos, then estimates circumferences from your height.')+'</p>'+measurePanel()+'<button class="btn" onclick="go(2)" id="review">'+(ready?'Choose goals →':'Skip to goals →')+'</button><p class="small">Estimates from photos, not a medical measurement.</p></div>')
+ if(ready){requestAnimationFrame(paintScan);return}
+ if(!(photos[0]&&photos[1])){photos[0]='samples/front.jpg';photos[1]='samples/side.jpg'}
+ if(!scanBusy)autoDetect()
+}
+function checkinPhoto(){
+ const front=VFScan.state.views.front
+ if(front)return VFScan.state.cutout?front.cutout:front.photo
+ return photos[0]||'samples/front.jpg'
+}
+function checkinPanel(){
+ const weeks=plan.length*4, mid=Math.round(weeks/2), src=checkinPhoto()
+ const m=VFScan.state.measures
+ const waist=m?m.waist.circCm:vals[0]
+ const cards=[['Before','Week 0',waist],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2],['Goal','Week '+weeks,vals[4]]]
+ return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">Illustrative goals, not predicted results.</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
 let plan={build:1,length:12,days:3,kit:1,diet:0},draft,phase=0,mode=0
@@ -85,7 +219,7 @@ function goals(){
 }
 function preferences(){
  document.body.className='tuning';window.scrollTo(0,0)
- const left=`<div class="panel pad"><details id="sizes"><summary>Measurements · cm</summary><p class="small">Edit these example values to set your own milestones. Your photo and body choice don’t determine your measurements.</p>
+ const left=`<div class="panel pad"><details id="sizes"><summary>Measurements · cm</summary><p class="small">${VFScan.state.measures?'Today’s values come from the photo scan. Edit any number to fine-tune your milestones.':'Scan front and side photos to fill today’s measurements, or edit these values yourself.'}</p>
  <div class="fields"><b>Today</b><b id="end"></b>${names.map((name,i)=>[i,i+4].map(j=>`<label>${name}<input form="edit" aria-label="${name} ${j<4?'start':'target'}" id="v${j}" type="number" min="1" max="400" step=".1" required value="${vals[j]}"></label>`).join('')).join('')}</div></details></div>`
  const right=`<form id="edit" class="panel dark pad"><span class="kicker">02 &nbsp; / &nbsp; Your preferences</span><h2>Build your plan</h2>
  ${choices('length','Timeline',[3,6,9,12].map(n=>[n,n+' mo']))}
@@ -137,7 +271,7 @@ function planPage(tab=mode){
  layout('My plan',left,right)
 }
 function timeline(){
- layout('Body goal',`<div class="panel"><div class="stageHead row"><h3 id="period"></h3><button class="pill" id="play" onclick="cycle()">▶ Play timeline</button></div>
+ layout('Body goal',checkinPanel()+`<div class="panel"><div class="stageHead row"><h3 id="period"></h3><button class="pill" id="play" onclick="cycle()">▶ Play timeline</button></div>
  <div class="view" id="wheel" aria-label="Body goal carousel">${months.map((m,i)=>'<button class="slide" aria-label="View '+m+'" onclick="pick('+i+')">'+model(plan.build,Math.round(i*12/plan.length))+'</button>').join('')}
  <button class="arrow" aria-label="Previous quarter" onclick="pick(month-1)">‹</button><button class="arrow next" aria-label="Next quarter" onclick="pick(month+1)">›</button></div>
  <div class="tabs">${months.map((m,i)=>'<button onclick="pick('+i+')">'+m+'</button>').join('')}</div><p class="note" id="status"></p></div>`,
@@ -162,10 +296,10 @@ function draw(){
  $('period').textContent=month?'Month '+month*3+' / '+plan.length:'Starting point'
  $('status').textContent=month?'Illustrative 2D goal  ·  Swipe or use the arrows':photos[0]?'Your front photo':'Sample baseline  ·  Swipe or use the arrows'
  $('label').textContent=(custom?'Your':'Sample')+(month?' targets  /  Month '+month*3:' baseline')
- $('info').textContent=month?'Target measurements and change from day one.':'Start with two photos and enter your measurements.'
+ $('info').textContent=month?'Target measurements and change from day one.':(VFScan.state.measures?'Scanned baseline from your front and side photos.':'Start with two photos and enter your measurements.')
  $('metrics').innerHTML=names.map((v,i)=>{let x=vals[i]+(vals[i+4]-vals[i])*month*3/plan.length,delta=+(x-vals[i]).toFixed(1);return '<div class="row metric"><b>'+v+'</b><strong>'+(month?(delta>0?'+':'')+delta+' cm':'Start')+'</strong><span class="num">'+(+x.toFixed(1))+' <small>cm</small></span></div>'}).join('')
 }
-function resetDemo(){photos.forEach(url=>URL.revokeObjectURL(url));photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;go(2)}
+function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;scanSex='female';scanBusy=false;VFScan.reset();go(2)}
 document.onkeydown=e=>{if($('hero')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Coach','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]]
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
