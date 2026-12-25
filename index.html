@@ -166,8 +166,27 @@ function go(n){
  ;[capture,analyze,goals,timeline,planPage][n]();window.scrollTo(0,0)
 }
 function layout(title,left,right){$('app').innerHTML='<h1>'+title+'</h1><div class="grid">'+left+'<aside>'+right+'</aside></div>'}
-function pair(scanning=false){return '<div class="photos">'+[0,1].map((j)=>'<div class="shot '+(scanning?'scan ':'')+(photos[j]?'photoReady':'')+'"><small>'+(j?'Side':'Front')+'</small>'+photoPreview(j)+(scanning?'':'<label>'+(photos[j]?'Replace':'Select')+' photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label><label class="camera">Use camera<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label>')+'</div>').join('')+'</div>'}
-function loadPhoto(e,j){let f=e.files[0];if(!f)return;let url=URL.createObjectURL(f),img=new Image();img.onload=()=>{revokePhoto(photos[j]);photos[j]=url;VFScan.reset();if(!step)capture();if(photos[0]&&photos[1])autoDetect()};img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')};img.src=url}
+function scanPhotoActions(j){
+ return '<div class="scanPhotoActions"><label class="scanPhotoBtn camera">Take Photo<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label><label class="scanPhotoBtn">Upload Photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label></div>'
+}
+function pair(scanning=false){return '<div class="photos">'+[0,1].map((j)=>'<div class="shot '+(scanning?'scan ':'')+(photos[j]?'photoReady':'')+'"><small>'+(j?'Side':'Front')+'</small>'+photoPreview(j)+(scanning?scanPhotoActions(j):'<label>'+(photos[j]?'Replace':'Select')+' photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label><label class="camera">Use camera<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label>')+'</div>').join('')+'</div>'}
+function loadPhoto(input,j){
+ let f=input.files&&input.files[0]
+ if(!f)return
+ let url=URL.createObjectURL(f),img=new Image()
+ img.onload=()=>{
+  revokePhoto(photos[j]);photos[j]=url;input.value=''
+  VFScan.reset();scanQueued=true
+  if(step===1)analyze()
+  else{
+   if(!step)capture()
+   if(photos[0]&&photos[1])autoDetect()
+   else scanQueued=false
+  }
+ }
+ img.onerror=()=>{URL.revokeObjectURL(url);input.value='';alert('Choose a supported image such as JPG or PNG.')}
+ img.src=url
+}
 const SCAN_STORE='visionfit.scanHistory'
 function snapshotMeasures(m){
  return {chest:m.chest.circCm,waist:m.waist.circCm,hips:m.hips.circCm,shoulders:m.shoulders.circCm,bicep:m.bicep.circCm,forearm:m.forearm.circCm,wrist:m.wrist.circCm,thigh:m.thigh.circCm,bodyFat:m.bodyFat}
@@ -189,14 +208,17 @@ function applyScanToVals(){
  custom=true
  saveScanHistory()
 }
+let scanQueued=false
 async function autoDetect(){
- if(scanBusy)return
- if(!(photos[0]&&photos[1])){photos[0]='samples/front.jpg';photos[1]='samples/side.jpg'}
- scanBusy=true
+ if(scanBusy){scanQueued=true;return}
+ if(!(photos[0]&&photos[1])){photos[0]=photos[0]||'samples/front.jpg';photos[1]=photos[1]||'samples/side.jpg'}
+ const front=photos[0], side=photos[1]
+ scanBusy=true;scanQueued=false
  VFScan.setHeight(heightCm);VFScan.setSex(scanSex)
- try{await VFScan.analyzePair(photos[0],photos[1]);applyScanToVals()}
+ try{await VFScan.analyzePair(front,side);if(photos[0]===front&&photos[1]===side)applyScanToVals()}
  catch(err){console.warn(err);VFScan.state.error=err&&err.message?err.message:'Scan failed.'}
  scanBusy=false
+ if(scanQueued||photos[0]!==front||photos[1]!==side){scanQueued=false;autoDetect();return}
  if(step===0)capture()
  if(step===1)analyze()
 }
@@ -238,7 +260,7 @@ function scanViews(){
   const data=VFScan.state.views[view]
   const src=data?(VFScan.state.cutout?data.cutout:data.photo):photoSrc(view==='side'?1:0)
   const zoom=scanZoom[view]||1
-  return '<div class="scanStage'+(zoom>1?' zoomed':'')+'" data-view="'+view+'"><div class="scanStageHead"><small>'+(view==='side'?'Side':'Front')+'</small><button type="button" class="scanZoom" onclick="setScanZoom(\''+view+'\','+(zoom>1?1:2)+')">'+(zoom>1?'Reset':'Zoom 2x')+'</button></div><div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
+  return '<div class="scanStage'+(zoom>1?' zoomed':'')+'" data-view="'+view+'"><div class="scanStageHead"><small>'+(view==='side'?'Side':'Front')+'</small><button type="button" class="scanZoom" onclick="setScanZoom(\''+view+'\','+(zoom>1?1:2)+')">'+(zoom>1?'Reset':'Zoom 2x')+'</button></div>'+scanPhotoActions(view==='side'?1:0)+'<div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
  }).join('')+'</div>'
 }
 function caliperVisible(id){
@@ -402,6 +424,7 @@ function paintScan(){
 }
 function bindDot(dot,view,id,edge){
  dot.onpointerdown=e=>{
+  if(e.target!==dot)return
   e.preventDefault(); dot.setPointerCapture(e.pointerId)
   const frame=dot.parentElement
   const move=ev=>{
