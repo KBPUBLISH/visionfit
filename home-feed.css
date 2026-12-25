@@ -1,0 +1,60 @@
+/* Full-screen vertical snap feed for the VisionFit home screen. */
+body.suite.home{overflow:hidden;height:100dvh;padding-bottom:0;background:#0c0c0b}
+body.suite.home main{height:calc(100dvh - 54px);overflow:hidden}
+body.suite.home footer{display:none}
+.feedShell{position:relative;height:calc(100dvh - 54px - var(--bar));background:#0c0c0b}
+.feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scroll-behavior:smooth;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;background:#0c0c0b}
+.snap{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;color:#fff}
+.snapPad{height:100%;padding:28px 28px 32px 22px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px}
+.snapMeasure .snapPad,.snapFood .snapPad,.snapBody .snapPad{justify-content:center}
+.snap .kicker,.snap small{color:var(--y)}
+.snap h1{margin:0;font-size:min(16vw,64px);line-height:.94;color:#fff}
+.snap h2{margin:0;font-size:34px;color:#fff}
+.snap p{color:#cfcfc8;margin:0}
+.snapWork{background:#0c0c0b}
+.snapWork .art{position:absolute;inset:0;background:url(Sport.png) 0 0/201% 201% no-repeat}
+.snapWork:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0006 0%,transparent 28%,#000c 68%,#090909 100%)}
+.snapWork .snapPad{position:relative;z-index:1}
+.snapStats{display:flex;gap:10px}
+.snapStat{flex:1;background:#ffffff14;border:1px solid #ffffff22;border-radius:16px;padding:12px 14px}
+.snapStat b{display:block;font:500 28px/1 Impact,'DIN Condensed',sans-serif;color:#fff}
+.snapStat span{display:block;margin-top:4px;font:700 11px/1.2 Arial;letter-spacing:.8px;text-transform:uppercase;color:#ddd}
+.snapCoach{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}
+.snapCoach .voice{color:#fff}
+.snap .btn{height:56px}
+.snapBody{background:#111;color:#fff}
+.snapBody .checkins{background:transparent;padding:0}
+.snapBody .checkins img{height:min(28dvh,190px);background:transparent}
+.snapBody .checkins figcaption,.snapBody .checkins .meta,.snapBody .checkins b,.snapBody .checkins .weeks{color:#fff}
+.snapBody .checkins .fine{color:#bbb}
+.snapMeasure{background:#f7f7f4;color:#121212}
+.snapMeasure h2,.snapMeasure .num{color:#121212}
+.snapMeasure p{color:#555}
+.snapMeasure .kicker,.snapMeasure small{color:#8a7400}
+.snapMeasure small.unit{color:#666}
+.measureHome{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:4px}
+.measureHome div{padding:8px 0;border-bottom:1px solid #e3e3df}
+.measureHome small{display:block;color:#666}
+.measureHome small.unit{display:inline;margin-left:4px}
+.measureHome b{font:500 26px/1 Impact,'DIN Condensed',sans-serif}
+.measureHome em{font-style:normal;font-size:12px;color:#8a7400;margin-left:6px}
+.fatLine{margin-top:8px;font-weight:700}
+.snapFood{background:#fff;color:#121212}
+.snapFood h2{color:#121212}
+.snapFood p{color:#555}
+.snapFood .kicker,.snapFood small{color:#8a7400}
+.snapFood .ring small{color:#666}
+.rings{display:flex;justify-content:space-around;gap:12px;margin:8px 0 4px}
+.ring{width:128px;height:128px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--y) calc(var(--p)*1%),#ecece7 0)}
+.ring span{width:94px;height:94px;border-radius:50%;background:#fff;display:grid;place-items:center;align-content:center;gap:2px;text-align:center}
+.ring b{font:500 24px/1 Impact,'DIN Condensed',sans-serif}
+.ring small{color:#666;font-size:10px;letter-spacing:.6px}
+.mile{margin-top:6px}
+.mile .meter{margin-top:8px}
+.feedRail{position:absolute;right:7px;top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:8px;width:auto;padding:10px 6px;border-radius:99px;background:#00000055}
+.feedRail button{width:8px;height:8px;border-radius:99px;background:#ffffffaa;padding:0}
+.feedRail button[aria-current=true]{height:20px;background:var(--y)}
+.snapMeasure .feedHint,.snapFood .feedHint{color:#888}
+.feedHint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font:700 10px/1 Arial;letter-spacing:1.2px;text-transform:uppercase;color:#ffffff88;pointer-events:none}
+.snapMeasure .feedHint,.snapFood .feedHint{color:#999}
+@media(prefers-reduced-motion:reduce){.feed{scroll-behavior:auto}}
