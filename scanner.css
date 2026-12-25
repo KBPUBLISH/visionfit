@@ -4,23 +4,66 @@
 .shot .photoFrame img,.scanStage img,.scanStage canvas{display:block;width:100%;height:auto}
 .shot .photoFrame img{max-height:280px;object-fit:contain;background:#fff}
 .scanBoard{display:grid;grid-template-columns:1fr;gap:12px}
+.scanPills{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
+.scanPills button{flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:800}
+.scanPills button[aria-pressed=true]{background:var(--y);color:#111}
 .scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden;touch-action:none;user-select:none}
-.scanStage small{display:block;padding:8px 8px 0;text-align:center}
+.scanStage.zoomed{overflow:auto;touch-action:pan-x pan-y;max-height:72dvh}
+.scanStageHead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0}
+.scanStage small{display:block;padding:0;text-align:left}
+.scanZoom{min-height:32px;padding:0 10px;border-radius:99px;background:#fff;font-size:12px;font-weight:800}
 .scanStage .frame{position:relative;margin:4px auto 10px;width:min(100%,280px)}
+.scanStage.zoomed .frame{width:min(200%,560px)}
 .scanStage canvas.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scanStage .dot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#19d3ea;border:2px solid #fff;box-shadow:0 0 0 1px #0aa,0 0 10px #19d3ea88;z-index:3;padding:0}
-.scanStage .dot.crown,.scanStage .dot.feet{background:var(--y);box-shadow:0 0 0 1px #b8a000,0 0 10px #ffda0088}
+.scanStage .dot{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border:0;border-radius:50%;background:transparent;box-shadow:none;z-index:3;padding:0;touch-action:none}
+.scanStage .dot:before{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#19d3ea;border:1.5px solid #fff;box-shadow:0 0 0 1px #0aa}
+.scanStage .dot:after{content:"";position:absolute;left:50%;top:50%;width:15px;height:15px;margin:-7.5px 0 0 -7.5px;background:linear-gradient(#111,#111) center/1px 15px no-repeat,linear-gradient(#111,#111) center/15px 1px no-repeat;pointer-events:none}
+.scanStage .dot.crown:before,.scanStage .dot.feet:before{background:var(--y);box-shadow:0 0 0 1px #b8a000}
+.scanLoupe,.scanLoupe *{pointer-events:none}
+#scanLoupe{display:none;position:fixed;z-index:40;width:156px;padding:4px 4px 8px;border-radius:18px;background:#111;color:#fff;box-shadow:0 10px 28px #0006}
+#scanLoupe.on{display:block}
+#scanLoupe canvas{display:block;width:148px;height:148px;border-radius:50%;background:#222}
+#scanLoupe b{display:block;margin-top:6px;padding:0 6px;font:700 11px/1.25 Arial;text-align:center}
 .scanStage .guide{position:absolute;height:0;border-top:1px dashed #19d3ea99;pointer-events:none;z-index:2}
 .scanStage .tag{display:none}
 .scanTools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .scanTools button,.scanTools label{flex:1;min-width:120px;border-radius:10px;background:#f1f1ed;padding:10px 8px;font-size:12px;text-align:center}
 .scanTools button[aria-pressed=true]{background:var(--y)}
+.unitToggle{display:flex;gap:8px;margin:12px 0 4px}
+.unitToggle button{flex:1;min-height:40px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:800}
+.unitToggle button[aria-pressed=true]{background:var(--y);color:#111}
+.panel.dark .unitToggle button{background:#303030;color:#fff}
+.panel.dark .unitToggle button[aria-pressed=true]{background:var(--y);color:#111}
+.snapMeasure .unitToggle button,.snapBody .unitToggle button{background:#ecece8;color:#111;border:1px solid #ddd}
+.snapMeasure .unitToggle button[aria-pressed=true],.snapBody .unitToggle button[aria-pressed=true]{background:var(--y);color:#111;border-color:var(--y)}
 .heightRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .heightRow select{display:block;width:100%;border-radius:10px;border:1px solid #ccc;background:white;color:black;font-size:19px;padding:12px;margin-top:5px}
 .measureGrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
-.measureGrid .metric{padding:12px 0}
+.measureGrid .metric{padding:12px 0;display:block;width:100%;text-align:left;color:inherit}
 .measureGrid .num{font-size:26px}
+.measureGrid .measureEdit{margin-top:4px;font-size:22px;padding:8px 10px}
 .bf{margin-top:8px}
+.goalLooks{padding:18px 16px 24px;background:#fff}
+.goalLooksHead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
+.goalLooksHead b{font:italic 800 28px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+.goalLooksHead span{font-size:12px;color:#666}
+.goalLookGrid{display:grid;grid-template-columns:1fr;gap:12px}
+.goalLookCard{display:block;width:100%;padding:0 0 12px;border:2px solid #ecece8;border-radius:18px;background:#fff;text-align:left;overflow:hidden}
+.goalLookCard[aria-pressed=true]{border-color:#111}
+.goalLookVisual{display:flex;align-items:center;justify-content:center;height:280px;background:#fff}
+.goalLookVisual img{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
+.goalLookVisual i{font-style:normal;color:#666;font-size:13px;padding:0 16px;text-align:center}
+.goalLookCard b,.goalLookCard small,.goalLookCard em{display:block;padding:0 14px}
+.goalLookCard b{margin-top:10px;font:italic 800 22px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+.goalLookCard small{margin-top:4px;color:#666}
+.goalLookCard em{margin-top:6px;font-style:normal;font-size:12px;color:#8a3b12}
+.goalLookStatus{margin:12px 2px;color:#555;font-size:13px}
+.goalLooks .btn{margin-top:10px}
+.timelineEstimate{margin:16px 0 0;padding:14px;border-radius:16px;background:#111;color:#fff}
+.tuning .planTimeline{margin:0 0 10px}
+.tuning .planStart{margin:0 0 8px}
+.timelineEstimate small{display:block;color:var(--y);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+.timelineEstimate strong{display:block;margin-top:4px;color:#fff;font:500 32px/1 Impact,'DIN Condensed',sans-serif}
 .checkins{background:#fff;padding:8px 8px 16px}
 .checkins .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:end}
 .checkins figure{margin:0;text-align:center}
@@ -37,5 +80,5 @@
 @media(max-width:760px){
   .shot .photoFrame{max-width:140px}
   .checkins img{height:142px}
-  .scanStage .dot{width:18px;height:18px;margin:-9px 0 0 -9px}
+  .scanStage .dot{width:40px;height:40px;margin:-20px 0 0 -20px}
 }

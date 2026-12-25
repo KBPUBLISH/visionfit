@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/body-render.js": {
+      "maxDuration": 60
+    }
+  }
+}
