@@ -14,6 +14,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 .home .feature{height:clamp(288px,40dvh,400px)}.home .line{padding:14px 0}.home .inset{padding:17px 20px}.home .numbers{padding:12px 0}.coach .feature{background:radial-gradient(ellipse at center,#373222,#0d0d0d 72%)}.coach .feature .art{display:none}.coach .feature:before{content:'';position:absolute;top:9%;height:46%;width:100%;background:repeating-linear-gradient(90deg,var(--y) 0 3px,transparent 3px 7px);clip-path:polygon(0 48%,10% 42%,14% 26%,18% 43%,24% 35%,27% 20%,32% 43%,37% 33%,42% 2%,45% 15%,48% 39%,54% 18%,57% 0,62% 35%,67% 41%,72% 21%,76% 38%,80% 29%,86% 44%,93% 40%,100% 49%,100% 52%,94% 59%,88% 55%,80% 73%,75% 62%,72% 84%,67% 60%,61% 71%,57% 100%,53% 78%,48% 61%,44% 86%,42% 97%,36% 63%,32% 59%,27% 86%,23% 65%,18% 57%,14% 75%,10% 58%,0 52%)}.coach .feature:after{background:linear-gradient(0deg,#000,transparent 50%)}.coach:has([aria-checked=false]) .feature:before{opacity:.35;transform:scaleY(.14)}.train .inset{padding-bottom:0}.train .block{padding:8px 0}.train .line:not(.block){padding:12px 0}.train .feature{height:min(61vw,286px)}.train .btn{margin:10px 0 0}.train .strip{padding:9px 20px}
 .slide .figure:not(.alt){width:min(14.4dvh,30vw,136px);background-position-y:56%}</style>
 <link rel="stylesheet" href="scanner.css">
+<link rel="stylesheet" href="home-feed.css">
 <header><nav><button class="logo" onclick="jump(0)"><svg viewBox="0 0 54 36"><path d="M0 3H15L25 20 17 32ZM19 34L41 1H54L31 34Z"/></svg>VisionFit</button><div id="topTools"></div></nav></header>
 <dialog id="sheet"></dialog><main><div class="steps" id="steps"></div><section id="app"></section><footer class="row"><span class="sub">Local demo · Changes last until refresh</span><button class="reset" onclick="resetDemo()">Reset demo</button></footer></main>
 <script src="scanner.js"></script>
@@ -67,12 +68,26 @@ function go(n){
 function layout(title,left,right){$('app').innerHTML='<h1>'+title+'</h1><div class="grid">'+left+'<aside>'+right+'</aside></div>'}
 function pair(scanning=false){return '<div class="photos">'+[0,1].map((j)=>'<div class="shot '+(scanning?'scan ':'')+(photos[j]?'photoReady':'')+'"><small>'+(j?'Side':'Front')+'</small>'+photoPreview(j)+(scanning?'':'<label>'+(photos[j]?'Replace':'Select')+' photo<input type="file" accept="image/*" onchange="loadPhoto(this,'+j+')"></label><label class="camera">Use camera<input type="file" accept="image/*" capture="environment" onchange="loadPhoto(this,'+j+')"></label>')+'</div>').join('')+'</div>'}
 function loadPhoto(e,j){let f=e.files[0];if(!f)return;let url=URL.createObjectURL(f),img=new Image();img.onload=()=>{revokePhoto(photos[j]);photos[j]=url;VFScan.reset();if(!step)capture();if(photos[0]&&photos[1])autoDetect()};img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')};img.src=url}
+const SCAN_STORE='visionfit.scanHistory'
+function snapshotMeasures(m){
+ return {chest:m.chest.circCm,waist:m.waist.circCm,hips:m.hips.circCm,shoulders:m.shoulders.circCm,bicep:m.bicep.circCm,forearm:m.forearm.circCm,wrist:m.wrist.circCm,thigh:m.thigh.circCm,bodyFat:m.bodyFat}
+}
+function readScanHistory(){
+ try{return JSON.parse(localStorage.getItem(SCAN_STORE)||'null')}catch(e){return null}
+}
+function saveScanHistory(){
+ const m=VFScan.state.measures;if(!m)return
+ const current=snapshotMeasures(m),prev=readScanHistory()
+ const previous=prev&&prev.current&&Math.abs((prev.current.waist||0)-current.waist)>0.05?prev.current:(prev&&prev.previous)||null
+ try{localStorage.setItem(SCAN_STORE,JSON.stringify({previous,current,savedAt:Date.now()}))}catch(e){}
+}
 function applyScanToVals(){
  const m=VFScan.state.measures;if(!m)return
  const today=[m.waist.circCm,m.chest.circCm,m.bicep.circCm,m.thigh.circCm].map(v=>+v.toFixed(1))
  const deltas=sample.slice(4).map((t,i)=>+(t-sample[i]).toFixed(1))
  vals=today.concat(today.map((v,i)=>+(v+deltas[i]).toFixed(1)))
  custom=true
+ saveScanHistory()
 }
 async function autoDetect(){
  if(scanBusy)return
@@ -194,11 +209,11 @@ function checkinPhoto(){
  return photos[0]||'samples/front.jpg'
 }
 function checkinPanel(){
- const weeks=plan.length*4, mid=Math.round(weeks/2), src=checkinPhoto()
+ const weeks=plan.length*4, mid=Math.round(weeks/2)
  const m=VFScan.state.measures
  const waist=m?m.waist.circCm:vals[0]
- const cards=[['Before','Week 0',waist],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2],['Goal','Week '+weeks,vals[4]]]
- return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">Illustrative goals, not predicted results.</span></p></div>'
+ const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||checkinPhoto()]]
+ return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
 let plan={build:1,length:12,days:3,kit:1,diet:0},draft,phase=0,mode=0
@@ -304,7 +319,39 @@ document.onkeydown=e=>{if($('hero')&&['ArrowLeft','ArrowRight'].includes(e.key))
 const routes=['Home','Train','Coach','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]]
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
 const headset=icon('M3 17v-6a9 9 0 0 1 18 0v6M3 12h4v8H5q-2 0-2-3M21 12h-4v8h2q2 0 2-3')
-const moves=['Dumbbell press','Bench press','Treadmill run'],areas=['Shoulders','Chest','Cardio']
+const workouts={
+ 30:{mins:30,label:'30 min',title:'Upper body + cardio',headline:'Upper body<br>+ cardio',focus:'Shoulders, chest, and a short treadmill finish.',blocks:[
+  {area:'Shoulders',move:'Dumbbell press',mins:10,cue:0},
+  {area:'Chest',move:'Bench press',mins:10,cue:1},
+  {area:'Cardio',move:'Treadmill run',mins:10,cue:2}
+ ]},
+ 45:{mins:45,label:'45 min',title:'Full body strength',headline:'Full body<br>strength',focus:'Push, pull, legs, and a conditioning finish.',blocks:[
+  {area:'Push',move:'Dumbbell press',mins:12,cue:0},
+  {area:'Pull',move:'One-arm row',mins:12,cue:1},
+  {area:'Legs',move:'Goblet squat',mins:11,cue:1},
+  {area:'Conditioning',move:'Bike intervals',mins:10,cue:2}
+ ]},
+ 60:{mins:60,label:'1 hr',title:'Strength and engine',headline:'Strength<br>+ engine',focus:'Upper body, lower body, core, and a longer cardio finish.',blocks:[
+  {area:'Shoulders',move:'Dumbbell press',mins:12,cue:0},
+  {area:'Chest',move:'Bench press',mins:12,cue:1},
+  {area:'Back',move:'Cable row',mins:12,cue:1},
+  {area:'Legs',move:'Split squat',mins:12,cue:0},
+  {area:'Cardio',move:'Treadmill run',mins:12,cue:2}
+ ]}
+}
+let workoutMins=30
+function workout(){return workouts[workoutMins]}
+function sessionBlocks(){return workout().blocks}
+function sessionSeconds(){return workout().mins*60}
+function blockStart(i){return sessionBlocks().slice(0,i).reduce((sum,b)=>sum+b.mins*60,0)}
+function blockIndexAt(t){
+ let i=0
+ while(i<sessionBlocks().length-1&&t>=blockStart(i+1))i++
+ return i
+}
+function blockMove(i=block){return sessionBlocks()[i].move}
+function blockArea(i=block){return sessionBlocks()[i].area}
+function blockCues(i=block){return cues[sessionBlocks()[i].cue]}
 let page='home',coach=true,block=0,seconds=0,started=0,complete=false,water=5,tip=0,mealImg='',selected=-1
 const entries=[['Breakfast','Berry oats',400,21,52,12],['Lunch','Chicken rice bowl',520,40,54,16],['Snack','Blueberry smoothie',200,12,29,4]]
 const sums=()=>[2,3,4,5].map(k=>entries.reduce((s,e)=>s+e[k],0))
@@ -326,25 +373,271 @@ function openScreen(v){
  clearInterval(spin);spin=null;clearTimeout(scan);step=-1;page=v;document.body.className='suite '+v;document.body.dataset.screen=v;navigation(-1)
  $('app').innerHTML=({home,train,live,coach:coachPage,food,log,mix})[v]()
  tick();updatePlayer();window.scrollTo(0,0)
+ if(v==='home')bindHomeFeed()
 }
 const action=(title,js,extra='')=>`<button class="btn ${extra}" onclick="${js}">${title}<span>→</span></button>`
 const art=i=>'<div class="art sport'+i+'"></div>'
 const link=(name,js)=>`<button class="line" onclick="${js}">${name}<span>↗</span></button>`
 const planLink=tab=>link(tab?'Meal plan':'Weekly plan','mode='+tab+';go(4)')
 function playerStrip(){return `<div class="strip"><button onclick="openScreen('mix')"><img src="Pulse.png" alt=""><span><small>${trackURL?"DJ MIX":"DJ MIX · LIVE"}</small><b>${escapeText(trackName)}</b></span></button><button aria-label="Play or pause mix" class="disc playback" onclick="playPause()">▶</button></div>`}
+function homeMeasures(){
+ const live=VFScan.state.measures?snapshotMeasures(VFScan.state.measures):null
+ const saved=readScanHistory()
+ const current=live||(saved&&saved.current)||{chest:vals[1],waist:vals[0],hips:vals[0]+12,shoulders:vals[1]-8,bicep:vals[2],forearm:Math.max(18,vals[2]-4),wrist:Math.max(14,vals[2]-12),thigh:vals[3],bodyFat:VFScan.rfmBodyFat(heightCm,vals[0],scanSex)}
+ const previous=saved&&saved.previous
+ const keys=[['Chest','chest'],['Waist','waist'],['Hips','hips'],['Bicep','bicep'],['Forearm','forearm'],['Wrist','wrist'],['Thigh','thigh'],['Shoulders','shoulders']]
+ return {current,previous,keys,scanned:!!(live||(saved&&saved.current))}
+}
+function deltaLabel(now,was){
+ if(was==null||now==null)return ''
+ const d=+(now-was).toFixed(1)
+ return (d>0?'+':'')+d
+}
+function quickScan(){photos[0]&&photos[1]?startScan():go(0)}
+let homeCard=0,homeMonth=0,monthPhotos=[]
+function monthLabel(i){return i===0?'Starting':i===12?'Month 12 / Goal':'Month '+i}
+function monthDate(i){
+ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+i)
+ return d.toLocaleString('en-US',{month:'short',year:'numeric'})
+}
+let monthRenders=[], renderBusy=false, renderNote=''
+function monthPhoto(i){
+ if(monthRenders[i])return monthRenders[i]
+ if(monthPhotos[i])return monthPhotos[i]
+ const front=VFScan.state.views.front
+ if(front&&front.cutout)return front.cutout
+ if(i===0)return checkinPhoto()
+ return monthPhotos[0]||checkinPhoto()
+}
+function uploadedFront(){
+ return monthPhotos[0]||photos[0]||(VFScan.state.views.front&&VFScan.state.views.front.photo)||null
+}
+async function imageDataUrl(src){
+ if(!src)return null
+ if(src.startsWith('data:image/'))return src
+ const blob=await fetch(src).then(r=>r.blob())
+ return await new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(reader.result)
+  reader.onerror=()=>reject(new Error('Could not read that photo.'))
+  reader.readAsDataURL(blob)
+ })
+}
+async function requestRender(month, photo){
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month,build:plan.build,sex:scanSex,photo})})
+ const data=await res.json().catch(()=>({}))
+ if(!res.ok)throw new Error(data.error||'Could not generate this milestone render.')
+ return data
+}
+async function generateMonth(i){
+ if(renderBusy)return
+ renderBusy=true; renderNote='Generating '+monthLabel(i)+'…'; homeMonth=i; homeCard=1
+ if(page==='home'&&document.querySelector('.monthNote'))document.querySelector('.monthNote').textContent=renderNote
+ else if(page==='home')openScreen('home')
+ try{
+  const src=uploadedFront()
+  const photo=src?await imageDataUrl(src):null
+  const data=await requestRender(i, photo)
+  monthRenders[i]=data.image
+  renderNote=data.mode==='edit'?'Rendered from your front photo. Illustrative, not a prediction.':'Generated preview because no front photo is uploaded yet. Illustrative, not a prediction.'
+ }catch(error){
+  renderNote=error.message==='Image generation is not configured.'?'Milestone renders are unavailable until the image service is connected. Showing the current photo.':(error.message||'Could not generate this milestone render.')
+ }
+ renderBusy=false
+ if(step===3)timeline()
+ else if(page==='home')openScreen('home')
+}
+async function generateProgression(){
+ if(renderBusy)return
+ renderBusy=true; renderNote='Generating intermediate and goal renders…'
+ if(step===3)timeline()
+ try{
+  const src=uploadedFront()
+  const photo=src?await imageDataUrl(src):null
+  for(const month of [6,12]){
+   const data=await requestRender(month, photo)
+   monthRenders[month]=data.image
+  }
+  renderNote='Progression renders are illustrative, not predicted results.'
+ }catch(error){
+  renderNote=error.message==='Image generation is not configured.'?'Milestone renders are unavailable until the image service is connected. Showing the current photo.':(error.message||'Could not generate progression renders.')
+ }
+ renderBusy=false
+ if(step===3)timeline()
+ else if(page==='home')openScreen('home')
+}
+function monthStats(i){
+ const m=homeMeasures(), t=i/12
+ const start=m.current
+ const goal={
+  waist:vals[4], chest:vals[5], bicep:vals[6], thigh:vals[7],
+  hips:start.hips+(vals[4]-vals[0]),
+  shoulders:start.shoulders+(vals[5]-vals[1]),
+  forearm:start.forearm+(vals[6]-vals[2]),
+  wrist:start.wrist+(vals[6]-vals[2])*0.4,
+  bodyFat:VFScan.rfmBodyFat(heightCm,vals[4],scanSex)
+ }
+ const mix=(a,b)=>+(a+(b-a)*t).toFixed(1)
+ return {
+  waist:mix(start.waist,goal.waist),
+  chest:mix(start.chest,goal.chest),
+  hips:mix(start.hips,goal.hips),
+  bodyFat:mix(start.bodyFat,goal.bodyFat),
+  waistDelta:+(mix(start.waist,goal.waist)-start.waist).toFixed(1),
+  fatDelta:+(mix(start.bodyFat,goal.bodyFat)-start.bodyFat).toFixed(1)
+ }
+}
+function loadMonthPhoto(input,i){
+ const file=input.files&&input.files[0]; if(!file)return
+ const url=URL.createObjectURL(file), img=new Image()
+ img.onload=()=>{
+  if(monthPhotos[i])URL.revokeObjectURL(monthPhotos[i])
+  monthPhotos[i]=url; homeMonth=i; homeCard=1
+  openScreen('home')
+ }
+ img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')}
+ img.src=url
+}
+function timelineCarousel(){
+ const slides=Array.from({length:13},(_,i)=>{
+  const s=monthStats(i)
+  const waistDelta=s.waistDelta>0?'+'+s.waistDelta:String(s.waistDelta)
+  const fatDelta=s.fatDelta>0?'+'+s.fatDelta:String(s.fatDelta)
+  return `<article class="monthSlide" data-month="${i}">
+   <div class="monthVisual"><img alt="${monthLabel(i)} body check-in" src="${monthPhoto(i)}" draggable="false"></div>
+   <div class="monthCopy">
+    <b class="monthName">${monthLabel(i)}</b>
+    <span class="monthMeta">${monthDate(i)} · ${i===0?'Baseline':i===12?'Goal milestone':'Milestone'}</span>
+    <div class="monthNums"><span>Waist <b>${VFScan.formatCm(s.waist)}</b> cm <em>${i?waistDelta:'Start'}</em></span><span>Chest <b>${VFScan.formatCm(s.chest)}</b> cm</span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
+    <div class="monthActions"><label class="monthUpload">${monthPhotos[i]?'Replace photo':'Add scan photo'}<input type="file" accept="image/*" onchange="loadMonthPhoto(this,${i})"></label>${i?'<button type="button" class="monthRender" onclick="generateMonth('+i+')">'+(monthRenders[i]?'Regenerate':'Generate milestone')+'</button>':''}</div>
+   </div>
+  </article>`
+ }).join('')
+ const pills=Array.from({length:13},(_,i)=>'<button type="button" data-month="'+i+'" aria-pressed="'+(i===homeMonth)+'">'+(i===0?'Start':i===12?'Goal':i)+'</button>').join('')
+ return `<div class="monthCarousel">
+  <div class="monthTrack" id="monthTrack">${slides}</div>
+  <div class="monthPills" id="monthPills">${pills}</div>
+  <p class="monthNote">${renderNote||'Illustrative goals, not predicted results.'}</p>
+ </div>`
+}
 function home(){
- return `<div class="feature">${art(0)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; 30 min</small><h1>Upper body<br>+ cardio</h1>${action(complete?'Review workout':started||seconds?'Resume workout':'Start workout',complete?"openScreen('train')":'startWork()')}</div></div>
- ${playerStrip()}<div class="inset"><div class="row"><h2>Today</h2><button class="small" onclick="openScreen('food')">Food diary ↗</button></div>
- <div class="numbers"><button onclick="openScreen('food')"><strong>${sums()[0].toLocaleString('en-US')}</strong> / 2,000 kcal</button><button onclick="addWater(1)"><strong id="cups">${water}</strong> / 8 cups ＋</button></div>
- ${coachRow()}${planLink(0)}${link('Body goal · '+builds[plan.build],'go(3)')}</div>`
+ const streak=complete?7:6
+ const ready=complete?'Done':started||seconds?'In session':'Ready'
+ const startLabel=complete?'Review workout':started||seconds?'Resume workout':'Start workout'
+ const startJs=complete?"openScreen('train')":'startWork()'
+ const today=workout()
+ const m=homeMeasures()
+ const food=sums()
+ const kcal=Math.min(100,Math.round(food[0]/20))
+ const protein=Math.min(100,Math.round(food[1]/1.2))
+ const weeks=plan.length*4
+ const mile=Math.min(100,Math.round((Math.max(month,0)*3)/plan.length*100))
+ return `<div class="feedShell"><div class="feed" id="homeFeed">
+ <section class="snap snapWork"><div class="art sport0"></div><div class="snapPad">
+  <small>Tuesday &nbsp; / &nbsp; ${today.label}</small><h1>${today.headline}</h1>
+  <div class="snapStats"><div class="snapStat"><b>${streak}</b><span>Day streak</span></div><div class="snapStat"><b>${ready}</b><span>Readiness</span></div></div>
+  <button class="btn" onclick="${startJs}">${startLabel}<span>→</span></button>
+  <i class="feedHint">Swipe up</i>
+ </div></section>
+ <section class="snap snapBody"><div class="snapPad">
+  <small>Body timeline</small><h2>12 months</h2>
+  ${timelineCarousel()}
+  <button class="btn" onclick="quickScan()">Quick scan<span>→</span></button>
+  <i class="feedHint">Swipe up</i>
+ </div></section>
+ <section class="snap snapMeasure"><div class="snapPad">
+  <small>${m.scanned?'Scanned today':'Sample baseline'}</small><h2>Measurements</h2>
+  <p>${m.previous?'Week-over-week change from your last saved scan.':'Scan again next week to unlock week-over-week deltas.'}</p>
+  <div class="measureHome">${m.keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+VFScan.formatCm(m.current[key])+'</b><small class="unit">cm</small>'+(m.previous?'<em>'+deltaLabel(m.current[key],m.previous[key])+'</em>':'')+'</div>').join('')}</div>
+  <p class="fatLine">Body fat estimate · ${VFScan.formatCm(m.current.bodyFat)}%${m.scanned?'':' · sample'}</p>
+  <i class="feedHint">Swipe up</i>
+ </div></section>
+ <section class="snap snapFood"><div class="snapPad">
+  <small>Nutrition &amp; goals</small><h2>Today</h2>
+  <div class="rings">
+   <button class="ring" style="--p:${kcal}" onclick="openScreen('food')"><span><b>${food[0].toLocaleString('en-US')}</b><small>kcal</small></span></button>
+   <button class="ring" style="--p:${protein}" onclick="openScreen('food')"><span><b>${food[1]} g</b><small>protein</small></span></button>
+  </div>
+  <div class="mile"><b>${builds[plan.build]} · ${plan.length} months</b><p>${focuses[plan.build]} · Week ${Math.min(weeks,Math.max(0,month)*12)} of ${weeks}</p><div class="meter"><i style="width:${mile}%"></i></div></div>
+  <button class="btn" onclick="mode=0;go(4)">Open plan<span>→</span></button>
+ </div></section>
+ </div><div class="feedRail" role="navigation" aria-label="Home feed">${['Workout','Progress','Stats','Goals'].map((label,i)=>'<button type="button" aria-label="'+label+'" data-i="'+i+'"></button>').join('')}</div></div>`
+}
+function bindHomeFeed(){
+ const feed=$('homeFeed'); if(!feed)return
+ const dots=[...document.querySelectorAll('.feedRail button')]
+ const sync=()=>{
+  const i=Math.max(0,Math.min(dots.length-1,Math.round(feed.scrollTop/Math.max(1,feed.clientHeight))))
+  homeCard=i
+  dots.forEach((dot,j)=>dot.setAttribute('aria-current',j===i?'true':'false'))
+ }
+ let ready=false
+ feed.onscroll=()=>{if(ready)sync()}
+ dots.forEach(dot=>dot.onclick=()=>feed.scrollTo({top:(+dot.dataset.i)*feed.clientHeight,behavior:'smooth'}))
+ requestAnimationFrame(()=>{
+  feed.scrollTop=homeCard*Math.max(1,feed.clientHeight)
+  sync()
+  ready=true
+ })
+ bindMonthCarousel()
+}
+function bindMonthCarousel(){
+ const track=$('monthTrack'), pills=$('monthPills'); if(!track||!pills)return
+ const slides=[...track.querySelectorAll('.monthSlide')]
+ const buttons=[...pills.querySelectorAll('button')]
+ const show=i=>{
+  homeMonth=Math.max(0,Math.min(12,i))
+  buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',j===homeMonth))
+  const active=buttons[homeMonth]
+  if(active){
+   const left=active.offsetLeft-(pills.clientWidth-active.offsetWidth)/2
+   pills.scrollTo({left:Math.max(0,left),behavior:'smooth'})
+  }
+ }
+ const slideScroll=slide=>slide.getBoundingClientRect().left-track.getBoundingClientRect().left+track.scrollLeft
+ const nearest=()=>{
+  let best=0, dist=Infinity
+  slides.forEach((slide,i)=>{
+   const d=Math.abs(slideScroll(slide)-track.scrollLeft)
+   if(d<dist){dist=d;best=i}
+  })
+  return best
+ }
+ const sync=()=>show(nearest())
+ let ready=false
+ track.onscroll=()=>{if(ready)sync()}
+ buttons.forEach(btn=>btn.onclick=()=>{
+  const i=+btn.dataset.month
+  track.scrollTo({left:slideScroll(slides[i]),behavior:'instant'})
+  show(i)
+ })
+ requestAnimationFrame(()=>{
+  const prev=track.style.scrollBehavior
+  track.style.scrollBehavior='auto'
+  track.scrollLeft=slides[homeMonth]?slideScroll(slides[homeMonth]):0
+  track.style.scrollBehavior=prev
+  show(homeMonth)
+  ready=true
+ })
 }
 function coachRow(){return `<div class="line"><button class="voice" onclick="openScreen('coach')">${icon(paths[2])} AI Coach</button><button role="switch" aria-label="AI Coach" aria-checked="${coach}" onclick="toggleCoach()" class="toggle"></button></div>`}
-function train(){
- return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; 3 blocks</small><h1>Upper body<br>+ cardio</h1></div></div><div class="inset">
- ${moves.map((m,i)=>`<button class="line block" onclick="jumpBlock(${i})">${art(i+1)}<span><b>${areas[i]}</b><em>${m}</em></span><small>${complete||i<block?'✓':'10 min'}</small></button>`).join('')}
- ${action(complete?'Repeat session':seconds||started?'Resume session':'Start 30 min session','startWork()')}${coachRow()}${planLink(0)}</div>${playerStrip()}`
+function chooseWorkout(mins){
+ if(!workouts[mins]||workoutMins===mins)return
+ workoutMins=mins
+ if(started||seconds||complete){started=0;seconds=0;complete=false;block=0;tip=0;hush();stopMusic();if(!trackURL)offset=0}
+ if(!trackURL)trackName='Pulse · '+workout().label
+ openScreen('train')
 }
-function elapsed(){return Math.min(1800,seconds+(started?Math.floor((Date.now()-started)/1000):0))}
+function train(){
+ const w=workout()
+ const pills=[30,45,60].map(mins=>`<button type="button" aria-pressed="${workoutMins===mins}" onclick="chooseWorkout(${mins})">${workouts[mins].label}</button>`).join('')
+ return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; ${w.blocks.length} blocks</small><h1>${w.headline}</h1></div></div><div class="inset">
+ <div class="durationPick" role="tablist" aria-label="Workout duration">${pills}</div>
+ <p class="small trainFocus">${w.focus}</p>
+ ${w.blocks.map((b,i)=>`<button class="line block" onclick="jumpBlock(${i})">${art((i%3)+1)}<span><b>${b.area}</b><em>${b.move}</em></span><small>${complete||i<block?'✓':b.mins+' min'}</small></button>`).join('')}
+ ${action(complete?'Repeat session':seconds||started?'Resume session':'Start '+w.label+' session','startWork()')}${coachRow()}${planLink(0)}</div>${playerStrip()}`
+}
+function elapsed(){return Math.min(sessionSeconds(),seconds+(started?Math.floor((Date.now()-started)/1000):0))}
 function startWork(){
  if(complete){tip=0;block=seconds=0;complete=false;if(!trackURL)offset=0}
  const resume=!started
@@ -357,7 +650,7 @@ function startWork(){
  openScreen('live')
 }
 function jumpBlock(i){
- tip=0;seconds=i*600;block=i;complete=false;started=0
+ tip=0;seconds=blockStart(i);block=i;complete=false;started=0
  if(!trackURL)seek(seconds)
  startWork()
 }
@@ -365,29 +658,30 @@ function pauseWork(){
  if(started){seconds=elapsed();started=0;hush();stopMusic();openScreen('live')}else startWork()
 }
 function finish(){
- seconds=1800;started=0;complete=true;block=2;hush();stopMusic();music.loop=false
+ seconds=sessionSeconds();started=0;complete=true;block=sessionBlocks().length-1;hush();stopMusic();music.loop=false
  sayCue('Workout complete. Nice work today.')
  if(['live','train','home','coach'].includes(page)&&step===-1)openScreen(page)
 }
 function tick(){
  const t=elapsed()
- if(!complete&&t>=1800){finish();return}
- if(!complete&&Math.floor(t/600)!==block){block=Math.floor(t/600);tip=0;if(step===-1&&['live','coach','train'].includes(page))openScreen(page)}
+ if(!complete&&t>=sessionSeconds()){finish();return}
+ if(!complete&&blockIndexAt(t)!==block){block=blockIndexAt(t);tip=0;if(step===-1&&['live','coach','train'].includes(page))openScreen(page)}
  if(started)cueAt(t,lastCue<0)
- if($('timer')){$('timer').textContent=clock((block+1)*600-t);$('progress').style.width=t/18+'%'}
+ if($('timer')){$('timer').textContent=clock(blockStart(block)+sessionBlocks()[block].mins*60-t);$('progress').style.width=(t/sessionSeconds()*100)+'%'}
 }
 setInterval(tick,500)
 const cues=[['Keep your wrists over your elbows.','Lower the weights with control.','Relax your shoulders between sets.'],['Keep your feet planted.','Use a controlled range of motion.','Pause between sets and reset your grip.'],['Settle into a comfortable pace.','Keep your gaze forward.','Relax your hands as you run.']]
 function live(){
  if(complete)return `<div class="feature">${art(3)}<div class="headline"><small>Session ended</small><h1>All done</h1>${action('Return home',"openScreen('home')")}</div></div>${playerStrip()}`
- return `<div class="feature short">${art(block+1)}<div class="headline"><small>Block 0${block+1} / 03 &nbsp; · &nbsp; ${areas[block]}</small><h1>${moves[block]}</h1></div></div><div class="inset"><div class="row"><strong id="timer"></strong><button class="disc" onclick="pauseWork()" aria-label="Toggle timer">${started?'Ⅱ':'▶'}</button></div><div class="meter"><i id="progress"></i></div><p class="small">${block===2?'Cardio block':'Block includes rest between sets'} · 30 min total</p>
- ${action(block===2?'Finish session':'Next block',block===2?'finish()':'jumpBlock(block+1)')}${coachRow()}${coach?'<p id="cueText">'+cues[block][tip]+'</p><button class="speechStatus small" onclick="sayCue(cues[block][tip])"></button>':''}</div>${playerStrip()}`
+ const last=block===sessionBlocks().length-1
+ return `<div class="feature short">${art((block%3)+1)}<div class="headline"><small>Block 0${block+1} / 0${sessionBlocks().length} &nbsp; · &nbsp; ${blockArea()}</small><h1>${blockMove()}</h1></div></div><div class="inset"><div class="row"><strong id="timer"></strong><button class="disc" onclick="pauseWork()" aria-label="Toggle timer">${started?'Ⅱ':'▶'}</button></div><div class="meter"><i id="progress"></i></div><p class="small">${last?'Cardio block':'Block includes rest between sets'} · ${workout().label} total</p>
+ ${action(last?'Finish session':'Next block',last?'finish()':'jumpBlock(block+1)')}${coachRow()}${coach?'<p id="cueText">'+blockCues()[tip]+'</p><button class="speechStatus small" onclick="sayCue(blockCues()[tip])"></button>':''}</div>${playerStrip()}`
 }
 function coachPage(){
- return `<div class="feature short">${art(block+1)}<div class="headline"><small>Guided session &nbsp; / &nbsp; Voice</small><h1>AI Coach</h1></div></div>
- <div class="inset">${coachRow()}<div class="coachCue"><small>${moves[block]}</small><h2 id="cueText">${coach?cues[block][tip]:'Coaching paused'}</h2></div>
+ return `<div class="feature short">${art((block%3)+1)}<div class="headline"><small>Guided session &nbsp; / &nbsp; Voice</small><h1>AI Coach</h1></div></div>
+ <div class="inset">${coachRow()}<div class="coachCue"><small>${blockMove()}</small><h2 id="cueText">${coach?blockCues()[tip]:'Coaching paused'}</h2></div>
  ${coach?action('Hear next cue','nextCue()'):action('Enable coach','toggleCoach()')}
- ${link(started?'Back to workout':'View workout',started?"openScreen('live')":"openScreen('train')")}<p class="small">Timed voice cues follow your workout. Music lowers automatically while the coach speaks.</p>${coach?'<button class="speechStatus" onclick="sayCue(cues[block][tip])"></button>':''}<p></p></div>`
+ ${link(started?'Back to workout':'View workout',started?"openScreen('live')":"openScreen('train')")}<p class="small">Timed voice cues follow your workout. Music lowers automatically while the coach speaks.</p>${coach?'<button class="speechStatus" onclick="sayCue(blockCues()[tip])"></button>':''}<p></p></div>`
 }
 // One music bus for the reactive beat and local audio. System speech stays outside it.
 const music=new Audio()
@@ -452,10 +746,10 @@ function startDeck(){
  let next=offset
  function schedule(){
   const now=ctx.currentTime-origin
-  if(now>=1800){stopMusic();return}
+  if(now>=sessionSeconds()){stopMusic();return}
   next=Math.max(next,now)
-  while(next<Math.min(1800,now+.23)){
-   const section=Math.floor(next/600),dt=15/[120,124,128][section]
+  while(next<Math.min(sessionSeconds(),now+.23)){
+   const section=Math.floor(next/600),dt=15/[120,124,128][Math.min(2,section)]
    const n=Math.ceil((next-section*600)/dt-1e-6)
    const time=section*600+n*dt
    if(time<(section+1)*600)beat(origin+time,n,section)
@@ -464,8 +758,8 @@ function startDeck(){
  }
  beatTimer=setInterval(schedule,55);schedule()
 }
-function duration(){return trackURL?(Number.isFinite(music.duration)?music.duration:0):1800}
-function position(){return trackURL?music.currentTime:playing?Math.min(1800,Math.max(0,ctx.currentTime-origin)):offset}
+function duration(){return trackURL?(Number.isFinite(music.duration)?music.duration:0):sessionSeconds()}
+function position(){return trackURL?music.currentTime:playing?Math.min(sessionSeconds(),Math.max(0,ctx.currentTime-origin)):offset}
 function stopMusic(){
  if(!trackURL)offset=position()
  playing=false;clearInterval(beatTimer)
@@ -479,7 +773,7 @@ function startMusic(){
   if(trackURL){
    music.loop=!!started
    music.play().catch(err=>{if(err.name!=='AbortError'){playing=false;playerError='Could not play this file. Try another.';updatePlayer()}})
-  }else{if(offset>=1800)offset=0;startDeck()}
+  }else{if(offset>=sessionSeconds())offset=0;startDeck()}
  }catch{playing=false;playerError='Audio unavailable in this browser.'}
  updatePlayer()
 }
@@ -487,7 +781,7 @@ function playPause(){mutedByUser=playing;if(playing)stopMusic();else startMusic(
 function seek(t){
  const pos=Math.max(0,Math.min(t,duration()))
  if(trackURL){if(duration())music.currentTime=pos}
- else{const resume=playing;stopMusic();offset=pos;if(resume&&pos<1800)startMusic()}
+ else{const resume=playing;stopMusic();offset=pos;if(resume&&pos<sessionSeconds())startMusic()}
  updatePlayer()
 }
 function loadMix(input){
@@ -497,7 +791,7 @@ function loadMix(input){
  trackURL=file?URL.createObjectURL(file):''
  if(file)music.src=trackURL
  else{music.removeAttribute('src');music.load()}
- trackName=file?file.name:'Pulse · 30 min';offset=started?elapsed():0;mutedByUser=false
+ trackName=file?file.name:'Pulse · '+workout().label;offset=started?elapsed():0;mutedByUser=false
  openScreen('mix');startMusic()
 }
 music.onended=()=>{playing=false;updatePlayer()}
@@ -541,19 +835,24 @@ function sayCue(text){
 function toggleCoach(){
  coach=!coach
  if(!coach)hush()
+ const feedTop=page==='home'&&$('homeFeed')?$('homeFeed').scrollTop:0
  openScreen(page)
- if(coach)sayCue(cues[block][tip])
+ if(page==='home'&&$('homeFeed'))$('homeFeed').scrollTop=feedTop
+ if(coach)sayCue(blockCues()[tip])
 }
-function nextCue(){tip=(tip+1)%3;openScreen(page);sayCue(cues[block][tip])}
+function nextCue(){tip=(tip+1)%3;openScreen(page);sayCue(blockCues()[tip])}
 function cueAt(t,force=false){
- const within=t%600,slot=[0,45,120,210,300,390,480,555,590].filter(v=>v<=within).length-1
+ const len=sessionBlocks()[block].mins*60
+ const within=Math.max(0,t-blockStart(block))
+ const marks=[0,45,120,210,300,390,480,555,590].map(v=>Math.round(v*len/600))
+ const slot=marks.filter(v=>v<=within).length-1
  const id=block*10+slot
  if(!force&&lastCue===id)return
  lastCue=id
  if(!coach)return
  tip=slot%3
- const intro=force||slot===0?moves[block]+'. ':slot===4?'Halfway through this block. ':slot===8?'Ten seconds left. ':''
- const text=intro+cues[block][tip]
+ const intro=force||slot===0?blockMove()+'. ':slot===4?'Halfway through this block. ':slot===8?'Ten seconds left. ':''
+ const text=intro+blockCues()[tip]
  if($('cueText'))$('cueText').textContent=text
  sayCue(text)
 }
