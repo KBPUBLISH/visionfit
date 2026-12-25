@@ -8,7 +8,8 @@
 .scanPills button{flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:800}
 .scanPills button[aria-pressed=true]{background:var(--y);color:#111}
 .scanStage,.scanStage .frame,.scanStage img{touch-action:pan-y}
-.scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden;user-select:none}
+.scanStage,.scanStage .frame,.scanStage img,.scanStage .dot{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+.scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden}
 .scanStage.zoomed,.scanStage.zoomed .frame,.scanStage.zoomed img{touch-action:pan-x pan-y}
 .scanStage.zoomed{overflow:auto;max-height:72dvh}
 .scanStageHead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0}

@@ -260,7 +260,7 @@ function scanViews(){
   const data=VFScan.state.views[view]
   const src=data?(VFScan.state.cutout?data.cutout:data.photo):photoSrc(view==='side'?1:0)
   const zoom=scanZoom[view]||1
-  return '<div class="scanStage'+(zoom>1?' zoomed':'')+'" data-view="'+view+'"><div class="scanStageHead"><small>'+(view==='side'?'Side':'Front')+'</small><button type="button" class="scanZoom" onclick="setScanZoom(\''+view+'\','+(zoom>1?1:2)+')">'+(zoom>1?'Reset':'Zoom 2x')+'</button></div>'+scanPhotoActions(view==='side'?1:0)+'<div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
+  return '<div class="scanStage'+(zoom>1?' zoomed':'')+'" data-view="'+view+'" oncontextmenu="event.preventDefault()"><div class="scanStageHead"><small>'+(view==='side'?'Side':'Front')+'</small><button type="button" class="scanZoom" onclick="setScanZoom(\''+view+'\','+(zoom>1?1:2)+')">'+(zoom>1?'Reset':'Zoom 2x')+'</button></div>'+scanPhotoActions(view==='side'?1:0)+'<div class="frame" oncontextmenu="event.preventDefault()"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'" draggable="false" oncontextmenu="event.preventDefault()"><canvas class="overlay"></canvas></div></div>'
  }).join('')+'</div>'
 }
 function caliperVisible(id){
@@ -384,6 +384,7 @@ function paintScan(){
   if(!data||!frame)return
   frame.querySelectorAll('.dot,.guide,.tag').forEach(n=>n.remove())
   const canvas=frame.querySelector('canvas.overlay'), img=frame.querySelector('img')
+  blockHoldMenu(stage); blockHoldMenu(frame); blockHoldMenu(img)
   const w=img.clientWidth||frame.clientWidth, h=img.clientHeight||Math.round(w*data.height/data.width)
   canvas.width=data.width; canvas.height=data.height
   canvas.style.width=w+'px'; canvas.style.height=h+'px'
@@ -422,7 +423,13 @@ function paintScan(){
   })
  })
 }
+function blockHoldMenu(el){
+ if(!el)return
+ el.setAttribute('draggable','false')
+ el.oncontextmenu=e=>e.preventDefault()
+}
 function bindDot(dot,view,id,edge){
+ blockHoldMenu(dot)
  dot.onpointerdown=e=>{
   if(e.target!==dot)return
   e.preventDefault(); dot.setPointerCapture(e.pointerId)
