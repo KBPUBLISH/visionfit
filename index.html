@@ -504,7 +504,7 @@ function timelineCarousel(){
   const waistDelta=s.waistDelta>0?'+'+s.waistDelta:String(s.waistDelta)
   const fatDelta=s.fatDelta>0?'+'+s.fatDelta:String(s.fatDelta)
   return `<article class="monthSlide" data-month="${i}">
-   <div class="monthVisual"><img alt="${monthLabel(i)} body check-in" src="${monthPhoto(i)}"></div>
+   <div class="monthVisual"><img alt="${monthLabel(i)} body check-in" src="${monthPhoto(i)}" draggable="false"></div>
    <div class="monthCopy">
     <b class="monthName">${monthLabel(i)}</b>
     <span class="monthMeta">${monthDate(i)} · ${i===0?'Baseline':i===12?'Goal milestone':'Milestone'}</span>
@@ -594,21 +594,27 @@ function bindMonthCarousel(){
    pills.scrollTo({left:Math.max(0,left),behavior:'smooth'})
   }
  }
- const sync=()=>{
-  const i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth))
-  show(i)
+ const slideScroll=slide=>slide.getBoundingClientRect().left-track.getBoundingClientRect().left+track.scrollLeft
+ const nearest=()=>{
+  let best=0, dist=Infinity
+  slides.forEach((slide,i)=>{
+   const d=Math.abs(slideScroll(slide)-track.scrollLeft)
+   if(d<dist){dist=d;best=i}
+  })
+  return best
  }
+ const sync=()=>show(nearest())
  let ready=false
  track.onscroll=()=>{if(ready)sync()}
  buttons.forEach(btn=>btn.onclick=()=>{
   const i=+btn.dataset.month
-  track.scrollTo({left:i*track.clientWidth,behavior:'smooth'})
+  track.scrollTo({left:slideScroll(slides[i]),behavior:'instant'})
   show(i)
  })
  requestAnimationFrame(()=>{
   const prev=track.style.scrollBehavior
   track.style.scrollBehavior='auto'
-  track.scrollLeft=homeMonth*Math.max(1,track.clientWidth)
+  track.scrollLeft=slides[homeMonth]?slideScroll(slides[homeMonth]):0
   track.style.scrollBehavior=prev
   show(homeMonth)
   ready=true
