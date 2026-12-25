@@ -209,11 +209,11 @@ function checkinPhoto(){
  return photos[0]||'samples/front.jpg'
 }
 function checkinPanel(){
- const weeks=plan.length*4, mid=Math.round(weeks/2), src=checkinPhoto()
+ const weeks=plan.length*4, mid=Math.round(weeks/2)
  const m=VFScan.state.measures
  const waist=m?m.waist.circCm:vals[0]
- const cards=[['Before','Week 0',waist],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2],['Goal','Week '+weeks,vals[4]]]
- return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">Illustrative goals, not predicted results.</span></p></div>'
+ const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||checkinPhoto()]]
+ return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
 let plan={build:1,length:12,days:3,kit:1,diet:0},draft,phase=0,mode=0
@@ -319,7 +319,39 @@ document.onkeydown=e=>{if($('hero')&&['ArrowLeft','ArrowRight'].includes(e.key))
 const routes=['Home','Train','Coach','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]]
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
 const headset=icon('M3 17v-6a9 9 0 0 1 18 0v6M3 12h4v8H5q-2 0-2-3M21 12h-4v8h2q2 0 2-3')
-const moves=['Dumbbell press','Bench press','Treadmill run'],areas=['Shoulders','Chest','Cardio']
+const workouts={
+ 30:{mins:30,label:'30 min',title:'Upper body + cardio',headline:'Upper body<br>+ cardio',focus:'Shoulders, chest, and a short treadmill finish.',blocks:[
+  {area:'Shoulders',move:'Dumbbell press',mins:10,cue:0},
+  {area:'Chest',move:'Bench press',mins:10,cue:1},
+  {area:'Cardio',move:'Treadmill run',mins:10,cue:2}
+ ]},
+ 45:{mins:45,label:'45 min',title:'Full body strength',headline:'Full body<br>strength',focus:'Push, pull, legs, and a conditioning finish.',blocks:[
+  {area:'Push',move:'Dumbbell press',mins:12,cue:0},
+  {area:'Pull',move:'One-arm row',mins:12,cue:1},
+  {area:'Legs',move:'Goblet squat',mins:11,cue:1},
+  {area:'Conditioning',move:'Bike intervals',mins:10,cue:2}
+ ]},
+ 60:{mins:60,label:'1 hr',title:'Strength and engine',headline:'Strength<br>+ engine',focus:'Upper body, lower body, core, and a longer cardio finish.',blocks:[
+  {area:'Shoulders',move:'Dumbbell press',mins:12,cue:0},
+  {area:'Chest',move:'Bench press',mins:12,cue:1},
+  {area:'Back',move:'Cable row',mins:12,cue:1},
+  {area:'Legs',move:'Split squat',mins:12,cue:0},
+  {area:'Cardio',move:'Treadmill run',mins:12,cue:2}
+ ]}
+}
+let workoutMins=30
+function workout(){return workouts[workoutMins]}
+function sessionBlocks(){return workout().blocks}
+function sessionSeconds(){return workout().mins*60}
+function blockStart(i){return sessionBlocks().slice(0,i).reduce((sum,b)=>sum+b.mins*60,0)}
+function blockIndexAt(t){
+ let i=0
+ while(i<sessionBlocks().length-1&&t>=blockStart(i+1))i++
+ return i
+}
+function blockMove(i=block){return sessionBlocks()[i].move}
+function blockArea(i=block){return sessionBlocks()[i].area}
+function blockCues(i=block){return cues[sessionBlocks()[i].cue]}
 let page='home',coach=true,block=0,seconds=0,started=0,complete=false,water=5,tip=0,mealImg='',selected=-1
 const entries=[['Breakfast','Berry oats',400,21,52,12],['Lunch','Chicken rice bowl',520,40,54,16],['Snack','Blueberry smoothie',200,12,29,4]]
 const sums=()=>[2,3,4,5].map(k=>entries.reduce((s,e)=>s+e[k],0))
@@ -362,29 +394,154 @@ function deltaLabel(now,was){
  return (d>0?'+':'')+d
 }
 function quickScan(){photos[0]&&photos[1]?startScan():go(0)}
+let homeCard=0,homeMonth=0,monthPhotos=[]
+function monthLabel(i){return i===0?'Starting':i===12?'Month 12 / Goal':'Month '+i}
+function monthDate(i){
+ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+i)
+ return d.toLocaleString('en-US',{month:'short',year:'numeric'})
+}
+let monthRenders=[], renderBusy=false, renderNote=''
+function monthPhoto(i){
+ if(monthRenders[i])return monthRenders[i]
+ if(monthPhotos[i])return monthPhotos[i]
+ const front=VFScan.state.views.front
+ if(front&&front.cutout)return front.cutout
+ if(i===0)return checkinPhoto()
+ return monthPhotos[0]||checkinPhoto()
+}
+function uploadedFront(){
+ return monthPhotos[0]||photos[0]||(VFScan.state.views.front&&VFScan.state.views.front.photo)||null
+}
+async function imageDataUrl(src){
+ if(!src)return null
+ if(src.startsWith('data:image/'))return src
+ const blob=await fetch(src).then(r=>r.blob())
+ return await new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(reader.result)
+  reader.onerror=()=>reject(new Error('Could not read that photo.'))
+  reader.readAsDataURL(blob)
+ })
+}
+async function requestRender(month, photo){
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month,build:plan.build,sex:scanSex,photo})})
+ const data=await res.json().catch(()=>({}))
+ if(!res.ok)throw new Error(data.error||'Could not generate this milestone render.')
+ return data
+}
+async function generateMonth(i){
+ if(renderBusy)return
+ renderBusy=true; renderNote='Generating '+monthLabel(i)+'…'; homeMonth=i; homeCard=1
+ if(page==='home'&&document.querySelector('.monthNote'))document.querySelector('.monthNote').textContent=renderNote
+ else if(page==='home')openScreen('home')
+ try{
+  const src=uploadedFront()
+  const photo=src?await imageDataUrl(src):null
+  const data=await requestRender(i, photo)
+  monthRenders[i]=data.image
+  renderNote=data.mode==='edit'?'Rendered from your front photo. Illustrative, not a prediction.':'Generated preview because no front photo is uploaded yet. Illustrative, not a prediction.'
+ }catch(error){
+  renderNote=error.message==='Image generation is not configured.'?'Milestone renders are unavailable until the image service is connected. Showing the current photo.':(error.message||'Could not generate this milestone render.')
+ }
+ renderBusy=false
+ if(step===3)timeline()
+ else if(page==='home')openScreen('home')
+}
+async function generateProgression(){
+ if(renderBusy)return
+ renderBusy=true; renderNote='Generating intermediate and goal renders…'
+ if(step===3)timeline()
+ try{
+  const src=uploadedFront()
+  const photo=src?await imageDataUrl(src):null
+  for(const month of [6,12]){
+   const data=await requestRender(month, photo)
+   monthRenders[month]=data.image
+  }
+  renderNote='Progression renders are illustrative, not predicted results.'
+ }catch(error){
+  renderNote=error.message==='Image generation is not configured.'?'Milestone renders are unavailable until the image service is connected. Showing the current photo.':(error.message||'Could not generate progression renders.')
+ }
+ renderBusy=false
+ if(step===3)timeline()
+ else if(page==='home')openScreen('home')
+}
+function monthStats(i){
+ const m=homeMeasures(), t=i/12
+ const start=m.current
+ const goal={
+  waist:vals[4], chest:vals[5], bicep:vals[6], thigh:vals[7],
+  hips:start.hips+(vals[4]-vals[0]),
+  shoulders:start.shoulders+(vals[5]-vals[1]),
+  forearm:start.forearm+(vals[6]-vals[2]),
+  wrist:start.wrist+(vals[6]-vals[2])*0.4,
+  bodyFat:VFScan.rfmBodyFat(heightCm,vals[4],scanSex)
+ }
+ const mix=(a,b)=>+(a+(b-a)*t).toFixed(1)
+ return {
+  waist:mix(start.waist,goal.waist),
+  chest:mix(start.chest,goal.chest),
+  hips:mix(start.hips,goal.hips),
+  bodyFat:mix(start.bodyFat,goal.bodyFat),
+  waistDelta:+(mix(start.waist,goal.waist)-start.waist).toFixed(1),
+  fatDelta:+(mix(start.bodyFat,goal.bodyFat)-start.bodyFat).toFixed(1)
+ }
+}
+function loadMonthPhoto(input,i){
+ const file=input.files&&input.files[0]; if(!file)return
+ const url=URL.createObjectURL(file), img=new Image()
+ img.onload=()=>{
+  if(monthPhotos[i])URL.revokeObjectURL(monthPhotos[i])
+  monthPhotos[i]=url; homeMonth=i; homeCard=1
+  openScreen('home')
+ }
+ img.onerror=()=>{URL.revokeObjectURL(url);alert('Choose a supported image such as JPG or PNG.')}
+ img.src=url
+}
+function timelineCarousel(){
+ const slides=Array.from({length:13},(_,i)=>{
+  const s=monthStats(i)
+  const waistDelta=s.waistDelta>0?'+'+s.waistDelta:String(s.waistDelta)
+  const fatDelta=s.fatDelta>0?'+'+s.fatDelta:String(s.fatDelta)
+  return `<article class="monthSlide" data-month="${i}">
+   <div class="monthVisual"><img alt="${monthLabel(i)} body check-in" src="${monthPhoto(i)}"></div>
+   <div class="monthCopy">
+    <b class="monthName">${monthLabel(i)}</b>
+    <span class="monthMeta">${monthDate(i)} · ${i===0?'Baseline':i===12?'Goal milestone':'Milestone'}</span>
+    <div class="monthNums"><span>Waist <b>${VFScan.formatCm(s.waist)}</b> cm <em>${i?waistDelta:'Start'}</em></span><span>Chest <b>${VFScan.formatCm(s.chest)}</b> cm</span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
+    <div class="monthActions"><label class="monthUpload">${monthPhotos[i]?'Replace photo':'Add scan photo'}<input type="file" accept="image/*" onchange="loadMonthPhoto(this,${i})"></label>${i?'<button type="button" class="monthRender" onclick="generateMonth('+i+')">'+(monthRenders[i]?'Regenerate':'Generate milestone')+'</button>':''}</div>
+   </div>
+  </article>`
+ }).join('')
+ const pills=Array.from({length:13},(_,i)=>'<button type="button" data-month="'+i+'" aria-pressed="'+(i===homeMonth)+'">'+(i===0?'Start':i===12?'Goal':i)+'</button>').join('')
+ return `<div class="monthCarousel">
+  <div class="monthTrack" id="monthTrack">${slides}</div>
+  <div class="monthPills" id="monthPills">${pills}</div>
+  <p class="monthNote">${renderNote||'Illustrative goals, not predicted results.'}</p>
+ </div>`
+}
 function home(){
  const streak=complete?7:6
  const ready=complete?'Done':started||seconds?'In session':'Ready'
  const startLabel=complete?'Review workout':started||seconds?'Resume workout':'Start workout'
  const startJs=complete?"openScreen('train')":'startWork()'
+ const today=workout()
  const m=homeMeasures()
  const food=sums()
  const kcal=Math.min(100,Math.round(food[0]/20))
  const protein=Math.min(100,Math.round(food[1]/1.2))
  const weeks=plan.length*4
  const mile=Math.min(100,Math.round((Math.max(month,0)*3)/plan.length*100))
- const check=checkinPanel().replace('class="panel checkins"','class="checkins"')
  return `<div class="feedShell"><div class="feed" id="homeFeed">
  <section class="snap snapWork"><div class="art sport0"></div><div class="snapPad">
-  <small>Tuesday &nbsp; / &nbsp; 30 min</small><h1>Upper body<br>+ cardio</h1>
+  <small>Tuesday &nbsp; / &nbsp; ${today.label}</small><h1>${today.headline}</h1>
   <div class="snapStats"><div class="snapStat"><b>${streak}</b><span>Day streak</span></div><div class="snapStat"><b>${ready}</b><span>Readiness</span></div></div>
-  <div class="snapCoach"><button class="voice" onclick="openScreen('coach')">${icon(paths[2])} AI Coach</button><button role="switch" aria-label="AI Coach" aria-checked="${coach}" onclick="toggleCoach()" class="toggle"></button></div>
   <button class="btn" onclick="${startJs}">${startLabel}<span>→</span></button>
   <i class="feedHint">Swipe up</i>
  </div></section>
  <section class="snap snapBody"><div class="snapPad">
-  <small>Body progress</small><h2>Check-in</h2>
-  ${check}
+  <small>Body timeline</small><h2>12 months</h2>
+  ${timelineCarousel()}
   <button class="btn" onclick="quickScan()">Quick scan<span>→</span></button>
   <i class="feedHint">Swipe up</i>
  </div></section>
@@ -411,19 +568,70 @@ function bindHomeFeed(){
  const dots=[...document.querySelectorAll('.feedRail button')]
  const sync=()=>{
   const i=Math.max(0,Math.min(dots.length-1,Math.round(feed.scrollTop/Math.max(1,feed.clientHeight))))
+  homeCard=i
   dots.forEach((dot,j)=>dot.setAttribute('aria-current',j===i?'true':'false'))
  }
- feed.onscroll=sync
+ let ready=false
+ feed.onscroll=()=>{if(ready)sync()}
  dots.forEach(dot=>dot.onclick=()=>feed.scrollTo({top:(+dot.dataset.i)*feed.clientHeight,behavior:'smooth'}))
- sync()
+ requestAnimationFrame(()=>{
+  feed.scrollTop=homeCard*Math.max(1,feed.clientHeight)
+  sync()
+  ready=true
+ })
+ bindMonthCarousel()
+}
+function bindMonthCarousel(){
+ const track=$('monthTrack'), pills=$('monthPills'); if(!track||!pills)return
+ const slides=[...track.querySelectorAll('.monthSlide')]
+ const buttons=[...pills.querySelectorAll('button')]
+ const show=i=>{
+  homeMonth=Math.max(0,Math.min(12,i))
+  buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',j===homeMonth))
+  const active=buttons[homeMonth]
+  if(active){
+   const left=active.offsetLeft-(pills.clientWidth-active.offsetWidth)/2
+   pills.scrollTo({left:Math.max(0,left),behavior:'smooth'})
+  }
+ }
+ const sync=()=>{
+  const i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth))
+  show(i)
+ }
+ let ready=false
+ track.onscroll=()=>{if(ready)sync()}
+ buttons.forEach(btn=>btn.onclick=()=>{
+  const i=+btn.dataset.month
+  track.scrollTo({left:i*track.clientWidth,behavior:'smooth'})
+  show(i)
+ })
+ requestAnimationFrame(()=>{
+  const prev=track.style.scrollBehavior
+  track.style.scrollBehavior='auto'
+  track.scrollLeft=homeMonth*Math.max(1,track.clientWidth)
+  track.style.scrollBehavior=prev
+  show(homeMonth)
+  ready=true
+ })
 }
 function coachRow(){return `<div class="line"><button class="voice" onclick="openScreen('coach')">${icon(paths[2])} AI Coach</button><button role="switch" aria-label="AI Coach" aria-checked="${coach}" onclick="toggleCoach()" class="toggle"></button></div>`}
-function train(){
- return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; 3 blocks</small><h1>Upper body<br>+ cardio</h1></div></div><div class="inset">
- ${moves.map((m,i)=>`<button class="line block" onclick="jumpBlock(${i})">${art(i+1)}<span><b>${areas[i]}</b><em>${m}</em></span><small>${complete||i<block?'✓':'10 min'}</small></button>`).join('')}
- ${action(complete?'Repeat session':seconds||started?'Resume session':'Start 30 min session','startWork()')}${coachRow()}${planLink(0)}</div>${playerStrip()}`
+function chooseWorkout(mins){
+ if(!workouts[mins]||workoutMins===mins)return
+ workoutMins=mins
+ if(started||seconds||complete){started=0;seconds=0;complete=false;block=0;tip=0;hush();stopMusic();if(!trackURL)offset=0}
+ if(!trackURL)trackName='Pulse · '+workout().label
+ openScreen('train')
 }
-function elapsed(){return Math.min(1800,seconds+(started?Math.floor((Date.now()-started)/1000):0))}
+function train(){
+ const w=workout()
+ const pills=[30,45,60].map(mins=>`<button type="button" aria-pressed="${workoutMins===mins}" onclick="chooseWorkout(${mins})">${workouts[mins].label}</button>`).join('')
+ return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; ${w.blocks.length} blocks</small><h1>${w.headline}</h1></div></div><div class="inset">
+ <div class="durationPick" role="tablist" aria-label="Workout duration">${pills}</div>
+ <p class="small trainFocus">${w.focus}</p>
+ ${w.blocks.map((b,i)=>`<button class="line block" onclick="jumpBlock(${i})">${art((i%3)+1)}<span><b>${b.area}</b><em>${b.move}</em></span><small>${complete||i<block?'✓':b.mins+' min'}</small></button>`).join('')}
+ ${action(complete?'Repeat session':seconds||started?'Resume session':'Start '+w.label+' session','startWork()')}${coachRow()}${planLink(0)}</div>${playerStrip()}`
+}
+function elapsed(){return Math.min(sessionSeconds(),seconds+(started?Math.floor((Date.now()-started)/1000):0))}
 function startWork(){
  if(complete){tip=0;block=seconds=0;complete=false;if(!trackURL)offset=0}
  const resume=!started
@@ -436,7 +644,7 @@ function startWork(){
  openScreen('live')
 }
 function jumpBlock(i){
- tip=0;seconds=i*600;block=i;complete=false;started=0
+ tip=0;seconds=blockStart(i);block=i;complete=false;started=0
  if(!trackURL)seek(seconds)
  startWork()
 }
@@ -444,29 +652,30 @@ function pauseWork(){
  if(started){seconds=elapsed();started=0;hush();stopMusic();openScreen('live')}else startWork()
 }
 function finish(){
- seconds=1800;started=0;complete=true;block=2;hush();stopMusic();music.loop=false
+ seconds=sessionSeconds();started=0;complete=true;block=sessionBlocks().length-1;hush();stopMusic();music.loop=false
  sayCue('Workout complete. Nice work today.')
  if(['live','train','home','coach'].includes(page)&&step===-1)openScreen(page)
 }
 function tick(){
  const t=elapsed()
- if(!complete&&t>=1800){finish();return}
- if(!complete&&Math.floor(t/600)!==block){block=Math.floor(t/600);tip=0;if(step===-1&&['live','coach','train'].includes(page))openScreen(page)}
+ if(!complete&&t>=sessionSeconds()){finish();return}
+ if(!complete&&blockIndexAt(t)!==block){block=blockIndexAt(t);tip=0;if(step===-1&&['live','coach','train'].includes(page))openScreen(page)}
  if(started)cueAt(t,lastCue<0)
- if($('timer')){$('timer').textContent=clock((block+1)*600-t);$('progress').style.width=t/18+'%'}
+ if($('timer')){$('timer').textContent=clock(blockStart(block)+sessionBlocks()[block].mins*60-t);$('progress').style.width=(t/sessionSeconds()*100)+'%'}
 }
 setInterval(tick,500)
 const cues=[['Keep your wrists over your elbows.','Lower the weights with control.','Relax your shoulders between sets.'],['Keep your feet planted.','Use a controlled range of motion.','Pause between sets and reset your grip.'],['Settle into a comfortable pace.','Keep your gaze forward.','Relax your hands as you run.']]
 function live(){
  if(complete)return `<div class="feature">${art(3)}<div class="headline"><small>Session ended</small><h1>All done</h1>${action('Return home',"openScreen('home')")}</div></div>${playerStrip()}`
- return `<div class="feature short">${art(block+1)}<div class="headline"><small>Block 0${block+1} / 03 &nbsp; · &nbsp; ${areas[block]}</small><h1>${moves[block]}</h1></div></div><div class="inset"><div class="row"><strong id="timer"></strong><button class="disc" onclick="pauseWork()" aria-label="Toggle timer">${started?'Ⅱ':'▶'}</button></div><div class="meter"><i id="progress"></i></div><p class="small">${block===2?'Cardio block':'Block includes rest between sets'} · 30 min total</p>
- ${action(block===2?'Finish session':'Next block',block===2?'finish()':'jumpBlock(block+1)')}${coachRow()}${coach?'<p id="cueText">'+cues[block][tip]+'</p><button class="speechStatus small" onclick="sayCue(cues[block][tip])"></button>':''}</div>${playerStrip()}`
+ const last=block===sessionBlocks().length-1
+ return `<div class="feature short">${art((block%3)+1)}<div class="headline"><small>Block 0${block+1} / 0${sessionBlocks().length} &nbsp; · &nbsp; ${blockArea()}</small><h1>${blockMove()}</h1></div></div><div class="inset"><div class="row"><strong id="timer"></strong><button class="disc" onclick="pauseWork()" aria-label="Toggle timer">${started?'Ⅱ':'▶'}</button></div><div class="meter"><i id="progress"></i></div><p class="small">${last?'Cardio block':'Block includes rest between sets'} · ${workout().label} total</p>
+ ${action(last?'Finish session':'Next block',last?'finish()':'jumpBlock(block+1)')}${coachRow()}${coach?'<p id="cueText">'+blockCues()[tip]+'</p><button class="speechStatus small" onclick="sayCue(blockCues()[tip])"></button>':''}</div>${playerStrip()}`
 }
 function coachPage(){
- return `<div class="feature short">${art(block+1)}<div class="headline"><small>Guided session &nbsp; / &nbsp; Voice</small><h1>AI Coach</h1></div></div>
- <div class="inset">${coachRow()}<div class="coachCue"><small>${moves[block]}</small><h2 id="cueText">${coach?cues[block][tip]:'Coaching paused'}</h2></div>
+ return `<div class="feature short">${art((block%3)+1)}<div class="headline"><small>Guided session &nbsp; / &nbsp; Voice</small><h1>AI Coach</h1></div></div>
+ <div class="inset">${coachRow()}<div class="coachCue"><small>${blockMove()}</small><h2 id="cueText">${coach?blockCues()[tip]:'Coaching paused'}</h2></div>
  ${coach?action('Hear next cue','nextCue()'):action('Enable coach','toggleCoach()')}
- ${link(started?'Back to workout':'View workout',started?"openScreen('live')":"openScreen('train')")}<p class="small">Timed voice cues follow your workout. Music lowers automatically while the coach speaks.</p>${coach?'<button class="speechStatus" onclick="sayCue(cues[block][tip])"></button>':''}<p></p></div>`
+ ${link(started?'Back to workout':'View workout',started?"openScreen('live')":"openScreen('train')")}<p class="small">Timed voice cues follow your workout. Music lowers automatically while the coach speaks.</p>${coach?'<button class="speechStatus" onclick="sayCue(blockCues()[tip])"></button>':''}<p></p></div>`
 }
 // One music bus for the reactive beat and local audio. System speech stays outside it.
 const music=new Audio()
@@ -531,10 +740,10 @@ function startDeck(){
  let next=offset
  function schedule(){
   const now=ctx.currentTime-origin
-  if(now>=1800){stopMusic();return}
+  if(now>=sessionSeconds()){stopMusic();return}
   next=Math.max(next,now)
-  while(next<Math.min(1800,now+.23)){
-   const section=Math.floor(next/600),dt=15/[120,124,128][section]
+  while(next<Math.min(sessionSeconds(),now+.23)){
+   const section=Math.floor(next/600),dt=15/[120,124,128][Math.min(2,section)]
    const n=Math.ceil((next-section*600)/dt-1e-6)
    const time=section*600+n*dt
    if(time<(section+1)*600)beat(origin+time,n,section)
@@ -543,8 +752,8 @@ function startDeck(){
  }
  beatTimer=setInterval(schedule,55);schedule()
 }
-function duration(){return trackURL?(Number.isFinite(music.duration)?music.duration:0):1800}
-function position(){return trackURL?music.currentTime:playing?Math.min(1800,Math.max(0,ctx.currentTime-origin)):offset}
+function duration(){return trackURL?(Number.isFinite(music.duration)?music.duration:0):sessionSeconds()}
+function position(){return trackURL?music.currentTime:playing?Math.min(sessionSeconds(),Math.max(0,ctx.currentTime-origin)):offset}
 function stopMusic(){
  if(!trackURL)offset=position()
  playing=false;clearInterval(beatTimer)
@@ -558,7 +767,7 @@ function startMusic(){
   if(trackURL){
    music.loop=!!started
    music.play().catch(err=>{if(err.name!=='AbortError'){playing=false;playerError='Could not play this file. Try another.';updatePlayer()}})
-  }else{if(offset>=1800)offset=0;startDeck()}
+  }else{if(offset>=sessionSeconds())offset=0;startDeck()}
  }catch{playing=false;playerError='Audio unavailable in this browser.'}
  updatePlayer()
 }
@@ -566,7 +775,7 @@ function playPause(){mutedByUser=playing;if(playing)stopMusic();else startMusic(
 function seek(t){
  const pos=Math.max(0,Math.min(t,duration()))
  if(trackURL){if(duration())music.currentTime=pos}
- else{const resume=playing;stopMusic();offset=pos;if(resume&&pos<1800)startMusic()}
+ else{const resume=playing;stopMusic();offset=pos;if(resume&&pos<sessionSeconds())startMusic()}
  updatePlayer()
 }
 function loadMix(input){
@@ -576,7 +785,7 @@ function loadMix(input){
  trackURL=file?URL.createObjectURL(file):''
  if(file)music.src=trackURL
  else{music.removeAttribute('src');music.load()}
- trackName=file?file.name:'Pulse · 30 min';offset=started?elapsed():0;mutedByUser=false
+ trackName=file?file.name:'Pulse · '+workout().label;offset=started?elapsed():0;mutedByUser=false
  openScreen('mix');startMusic()
 }
 music.onended=()=>{playing=false;updatePlayer()}
@@ -623,18 +832,21 @@ function toggleCoach(){
  const feedTop=page==='home'&&$('homeFeed')?$('homeFeed').scrollTop:0
  openScreen(page)
  if(page==='home'&&$('homeFeed'))$('homeFeed').scrollTop=feedTop
- if(coach)sayCue(cues[block][tip])
+ if(coach)sayCue(blockCues()[tip])
 }
-function nextCue(){tip=(tip+1)%3;openScreen(page);sayCue(cues[block][tip])}
+function nextCue(){tip=(tip+1)%3;openScreen(page);sayCue(blockCues()[tip])}
 function cueAt(t,force=false){
- const within=t%600,slot=[0,45,120,210,300,390,480,555,590].filter(v=>v<=within).length-1
+ const len=sessionBlocks()[block].mins*60
+ const within=Math.max(0,t-blockStart(block))
+ const marks=[0,45,120,210,300,390,480,555,590].map(v=>Math.round(v*len/600))
+ const slot=marks.filter(v=>v<=within).length-1
  const id=block*10+slot
  if(!force&&lastCue===id)return
  lastCue=id
  if(!coach)return
  tip=slot%3
- const intro=force||slot===0?moves[block]+'. ':slot===4?'Halfway through this block. ':slot===8?'Ten seconds left. ':''
- const text=intro+cues[block][tip]
+ const intro=force||slot===0?blockMove()+'. ':slot===4?'Halfway through this block. ':slot===8?'Ten seconds left. ':''
+ const text=intro+blockCues()[tip]
  if($('cueText'))$('cueText').textContent=text
  sayCue(text)
 }

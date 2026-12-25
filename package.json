@@ -1,0 +1,12 @@
+{
+  "name": "visionfit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VisionFit mobile fitness app with body scan, workout feed, and milestone renders.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
