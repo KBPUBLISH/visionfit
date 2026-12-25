@@ -7,11 +7,20 @@
 .scanPills{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
 .scanPills button{flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:800}
 .scanPills button[aria-pressed=true]{background:var(--y);color:#111}
-.scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden;touch-action:none;user-select:none}
-.scanStage.zoomed{overflow:auto;touch-action:pan-x pan-y;max-height:72dvh}
+.scanStage,.scanStage .frame,.scanStage img{touch-action:pan-y}
+.scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden;user-select:none}
+.scanStage.zoomed,.scanStage.zoomed .frame,.scanStage.zoomed img{touch-action:pan-x pan-y}
+.scanStage.zoomed{overflow:auto;max-height:72dvh}
 .scanStageHead{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 0}
 .scanStage small{display:block;padding:0;text-align:left}
 .scanZoom{min-height:32px;padding:0 10px;border-radius:99px;background:#fff;font-size:12px;font-weight:800}
+.scanPhotoActions{display:flex;gap:8px;padding:8px 10px 4px;position:relative;z-index:4}
+.scanPhotoBtn{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:42px;margin:0;border-radius:10px;background:#fff;color:#111;font-size:12px;font-weight:800;overflow:hidden;touch-action:manipulation}
+.scanPhotoBtn.camera{background:var(--y)}
+.scanPhotoBtn input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;border:0;cursor:pointer;font-size:16px}
+.shot.scan .scanPhotoActions{padding:8px 6px 2px}
+.shot.scan .scanPhotoBtn{background:#ecece9}
+.shot.scan .scanPhotoBtn.camera{background:var(--y)}
 .scanStage .frame{position:relative;margin:4px auto 10px;width:min(100%,280px)}
 .scanStage.zoomed .frame{width:min(200%,560px)}
 .scanStage canvas.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
