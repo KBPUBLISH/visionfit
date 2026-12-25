@@ -1,6 +1,6 @@
 # VisionFit
 
-Mobile fitness prototype with guided 30 min, 45 min, and 1 hr workouts, live electronic music, meal diary, goal planner, a client-side body scan, and server-side milestone renders. Run `npm start` and visit http://localhost:8080. The render route reads `OPENAI_API_KEY` on the server and never sends that key to the browser.
+Mobile fitness prototype with guided 30 min, 45 min, and 1 hr workouts, live electronic music, meal diary, goal planner, a client-side body scan, and server-side milestone renders. Run `npm start` and visit http://localhost:8080. The render route reads `OPENAI_API_KEY` on the server and never sends that key to the browser. Milestone edits send the uploaded front photo to OpenAI as multipart form data with `gpt-image-2.6-sunburst`. If OpenAI rejects a call, the app shows that error message.
 
 ## Home feed
 

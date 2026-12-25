@@ -8,6 +8,7 @@ const MODEL = 'gpt-image-2.6-sunburst'
 const MAX_BODY = 6 * 1024 * 1024
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_RENDERS = 12
+const OPENAI_TIMEOUT_MS = 120000
 const hits = new Map()
 
 const TYPES = {
@@ -79,40 +80,113 @@ function safePhoto(photo) {
   return photo.replace(/\s+/g, '')
 }
 
+function photoFile(photo) {
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/.exec(photo)
+  if (!match) {
+    const error = new Error('Send a JPEG, PNG, or WebP photo.')
+    error.status = 400
+    throw error
+  }
+  const mime = match[1] === 'image/jpg' ? 'image/jpeg' : match[1]
+  const ext = mime === 'image/jpeg' ? 'jpg' : mime.slice('image/'.length)
+  return {
+    blob: new Blob([Buffer.from(match[2], 'base64')], { type: mime }),
+    filename: 'front.' + ext
+  }
+}
+
 function milestonePrompt(month, build, sex, fromPhoto) {
   const goal = ['lean', 'athletic', 'muscular'][build] || 'athletic'
   const person = sex === 'male' ? 'man' : 'woman'
   const stage = month >= 12 ? 'the 12-month goal' : month <= 0 ? 'the current baseline' : 'month ' + month + ' of 12'
   const progress = Math.round((Math.max(0, Math.min(12, month)) / 12) * 100)
   const likeness = fromPhoto
-    ? 'Edit the provided photo. Keep the same adult ' + person + ': same face, identity, hair, skin tone, and camera angle.'
+    ? 'Edit the provided photo. Keep the same adult ' + person + ': same face, identity, hair, skin tone, body proportions, and camera angle. Do not replace this person with a different model.'
     : 'Create a photorealistic full-body studio portrait of an adult ' + person + '.'
   return likeness + ' Show a realistic ' + stage + ' fitness milestone, about ' + progress + '% of the way from the starting physique toward a ' + goal + ' goal. The body should look naturally leaner and more defined than the start, without exaggeration. Full body visible from head to shoes, standing, arms relaxed. Clean pure white #FFFFFF studio background, soft even studio lighting, no text, no logo, no watermark, no other people.'
 }
 
-async function openaiImage(pathname, payload) {
-  const response = await fetch('https://api.openai.com/v1' + pathname, {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + process.env.OPENAI_API_KEY,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(payload)
-  })
-  const data = await response.json().catch(() => ({}))
+function openaiMessage(data, status) {
+  if (data && data.error && typeof data.error.message === 'string' && data.error.message.trim()) {
+    return data.error.message.trim()
+  }
+  if (data && typeof data.error === 'string' && data.error.trim()) return data.error.trim()
+  return 'OpenAI image request failed (' + status + ').'
+}
+
+async function readOpenAI(response) {
+  const text = await response.text()
+  let data = {}
+  try {
+    data = text ? JSON.parse(text) : {}
+  } catch {
+    const error = new Error('OpenAI returned a non-JSON response (' + response.status + ').')
+    error.status = 502
+    throw error
+  }
   if (!response.ok) {
-    const message = data && data.error && data.error.message ? data.error.message : 'Image generation failed.'
+    const message = openaiMessage(data, response.status)
+    console.error('OpenAI image error', response.status, data.error && data.error.code, message)
     const error = new Error(message)
     error.status = response.status >= 400 && response.status < 600 ? response.status : 502
     throw error
   }
   const b64 = data && data.data && data.data[0] && data.data[0].b64_json
   if (!b64) {
-    const error = new Error('Image generation returned no image.')
+    const error = new Error('OpenAI returned no image data.')
     error.status = 502
     throw error
   }
   return 'data:image/png;base64,' + b64
+}
+
+async function openaiFetch(pathname, headers, body) {
+  try {
+    return await fetch('https://api.openai.com/v1' + pathname, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + process.env.OPENAI_API_KEY,
+        ...headers
+      },
+      body,
+      signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS)
+    })
+  } catch (error) {
+    const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    const wrapped = new Error(timedOut ? 'OpenAI image request timed out.' : 'Could not reach the OpenAI image API.')
+    wrapped.status = 502
+    throw wrapped
+  }
+}
+
+async function openaiEdit(prompt, photo) {
+  const file = photoFile(photo)
+  const form = new FormData()
+  form.append('model', MODEL)
+  form.append('prompt', prompt)
+  form.append('image', file.blob, file.filename)
+  form.append('size', '1024x1536')
+  form.append('quality', 'medium')
+  form.append('output_format', 'png')
+  form.append('background', 'opaque')
+  form.append('n', '1')
+  const response = await openaiFetch('/images/edits', {}, form)
+  return readOpenAI(response)
+}
+
+async function openaiGenerate(prompt) {
+  const response = await openaiFetch('/images/generations', {
+    'Content-Type': 'application/json'
+  }, JSON.stringify({
+    model: MODEL,
+    prompt,
+    size: '1024x1536',
+    quality: 'medium',
+    output_format: 'png',
+    background: 'opaque',
+    n: 1
+  }))
+  return readOpenAI(response)
 }
 
 function parseRenderRequest(body) {
@@ -141,23 +215,11 @@ function parseRenderRequest(body) {
 async function renderMilestone(body) {
   const { month, build, sex, photo } = parseRenderRequest(body)
   const prompt = milestonePrompt(month, build, sex, Boolean(photo))
-  const common = {
-    model: MODEL,
-    prompt,
-    size: '1024x1536',
-    quality: 'medium',
-    output_format: 'png',
-    background: 'opaque',
-    n: 1
-  }
   if (photo) {
-    const image = await openaiImage('/images/edits', {
-      ...common,
-      images: [{ image_url: photo }]
-    })
+    const image = await openaiEdit(prompt, photo)
     return { image, mode: 'edit', model: MODEL }
   }
-  const image = await openaiImage('/images/generations', common)
+  const image = await openaiGenerate(prompt)
   return { image, mode: 'generate', model: MODEL }
 }
 
@@ -204,7 +266,10 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, result)
     } catch (error) {
       const status = error.status || (error instanceof SyntaxError ? 400 : 502)
-      const message = status === 400 || status === 413 ? error.message : 'Could not generate this milestone render.'
+      const message = error instanceof SyntaxError
+        ? 'Send a valid render request.'
+        : (error.message || 'Could not generate this milestone render.')
+      console.error('body-render failed', status, message)
       send(res, status, { error: message })
     }
     return
