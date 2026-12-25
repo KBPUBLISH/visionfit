@@ -22,7 +22,58 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 <script>
 const $=id=>document.getElementById(id),names=['Waist','Chest','Upper arm','Thigh'],sample=[91,102,34,55,83,108,37,58],months=['Start','3 mo','6 mo','9 mo','12 mo'],positions=[145,393,641,893,1144,1397]
 let vals=sample.slice(),photos=[],step=3,month=2,spin,scan,custom=false,focusName='Build strength'
-let heightCm=168,scanSex='female',scanBusy=false
+let heightCm=168,weightKg=68,units='metric',scanSex='female',scanBusy=false
+const PROFILE_STORE='visionfit.profile'
+function loadProfile(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(PROFILE_STORE)||'null')
+  if(!saved)return
+  if(saved.heightCm)heightCm=+saved.heightCm
+  if(saved.weightKg)weightKg=+saved.weightKg
+  if(saved.units==='imperial'||saved.units==='metric')units=saved.units
+ }catch(e){}
+}
+function saveProfile(){
+ try{localStorage.setItem(PROFILE_STORE,JSON.stringify({heightCm,weightKg,units}))}catch(e){}
+}
+function isImperial(){return units==='imperial'}
+function lengthUnit(){return isImperial()?'in':'cm'}
+function weightUnit(){return isImperial()?'lbs':'kg'}
+function toDisplayLength(cm){return isImperial()?cm/2.54:cm}
+function fromDisplayLength(value){return isImperial()?value*2.54:value}
+function toDisplayWeight(kg){return isImperial()?kg*2.2046226218:kg}
+function fromDisplayWeight(value){return isImperial()?value/2.2046226218:value}
+function formatLength(cm){return VFScan.formatCm(toDisplayLength(cm))}
+function formatWeight(kg){return VFScan.formatCm(toDisplayWeight(kg))}
+function formatHeight(cm){
+ if(!isImperial())return VFScan.formatCm(cm)+' cm'
+ const total=cm/2.54, ft=Math.floor(total/12), inches=+(total-ft*12).toFixed(1)
+ return ft+' ft '+inches+' in'
+}
+function unitToggle(){
+ return '<div class="unitToggle" role="group" aria-label="Units"><button type="button" aria-pressed="'+(units==='metric')+'" onclick="setUnits(\'metric\')">Metric · cm / kg</button><button type="button" aria-pressed="'+(units==='imperial')+'" onclick="setUnits(\'imperial\')">Imperial · in / lbs</button></div>'
+}
+function setUnits(next){
+ units=next==='imperial'?'imperial':'metric'
+ saveProfile()
+ if(typeof page!=='undefined'&&page==='home'&&step<0)openScreen('home')
+ else if(step>=0)go(step)
+ else if(typeof openScreen==='function')openScreen('home')
+}
+function profileFields(){
+ const height=isImperial()
+  ? '<label>Height (ft)<input id="heightFt" type="number" min="3" max="7" step="1" value="'+Math.floor((heightCm/2.54)/12)+'" onchange="setHeightFromInputs()"></label><label>Height (in)<input id="heightIn" type="number" min="0" max="11.5" step="0.5" value="'+(((heightCm/2.54)%12).toFixed(1))+'" onchange="setHeightFromInputs()"></label>'
+  : '<label>Height (cm)<input id="heightCm" type="number" min="90" max="230" step="0.5" value="'+heightCm+'" onchange="heightCm=+this.value||168;VFScan.setHeight(heightCm);saveProfile()"></label>'
+ const weight='<label>Weight ('+weightUnit()+')<input id="weightInput" type="number" min="'+(isImperial()?70:30)+'" max="'+(isImperial()?440:200)+'" step="0.1" value="'+formatWeight(weightKg)+'" onchange="weightKg=fromDisplayWeight(+this.value||toDisplayWeight(68));saveProfile()"></label>'
+ return unitToggle()+'<div class="heightRow">'+height+weight+'<label>Estimate<select id="scanSex" onchange="scanSex=this.value;VFScan.setSex(scanSex)"><option value="female"'+(scanSex==='female'?' selected':'')+'>Female</option><option value="male"'+(scanSex==='male'?' selected':'')+'>Male</option></select></label></div>'
+}
+function setHeightFromInputs(){
+ const ft=+(($('heightFt')&&$('heightFt').value)||0), inches=+(($('heightIn')&&$('heightIn').value)||0)
+ heightCm=Math.max(90,Math.min(230,(ft*12+inches)*2.54))
+ VFScan.setHeight(heightCm)
+ saveProfile()
+}
+loadProfile()
 function revokePhoto(url){if(url&&String(url).startsWith('blob:'))URL.revokeObjectURL(url)}
 function photoSrc(j){return photos[j]|| (j?'samples/side.jpg':'samples/front.jpg')}
 function figure(i){
@@ -106,7 +157,7 @@ async function startScan(){
  go(1)
 }
 function capture(){
- layout('Front & side photos', '<div class="panel pad">'+pair()+'<div class="heightRow"><label>Height (cm)<input id="heightCm" type="number" min="90" max="230" step="0.5" value="'+heightCm+'" onchange="heightCm=+this.value||168;VFScan.setHeight(heightCm)"></label><label>Estimate<select id="scanSex" onchange="scanSex=this.value;VFScan.setSex(scanSex)"><option value="female"'+(scanSex==='female'?' selected':'')+'>Female</option><option value="male"'+(scanSex==='male'?' selected':'')+'>Male</option></select></label></div><div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button></div><p class="small" id="scanHint">'+(scanBusy?'Detecting pose and silhouette…':VFScan.state.measures?'Scan ready. Open Body scan to fine-tune the calipers.':'Upload both photos to run the on-device scan automatically.')+'</p></div>', '<div class="panel pad dark"><span class="kicker">01 / Photo setup</span><h2>Head to toe</h2><p>Stand against a plain wall. Keep the camera level and far enough back to include your feet.</p><p>Face forward with arms relaxed, then turn 90° without moving the camera.</p><button class="btn" onclick="startScan()">'+(photos.filter(Boolean).length===2?'Preview scan':'Try sample scan')+' →</button><p class="small">Two sample views are ready. Replace either with a photo from your device. Scanning stays on this device. Refreshing clears your changes.</p></div>')
+ layout('Front & side photos', '<div class="panel pad">'+pair()+profileFields()+'<div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button></div><p class="small" id="scanHint">'+(scanBusy?'Detecting pose and silhouette…':VFScan.state.measures?'Scan ready. Open Body scan to fine-tune the calipers.':'Upload both photos to run the on-device scan automatically.')+'</p></div>', '<div class="panel pad dark"><span class="kicker">01 / Photo setup</span><h2>Head to toe</h2><p>Stand against a plain wall. Keep the camera level and far enough back to include your feet.</p><p>Face forward with arms relaxed, then turn 90° without moving the camera.</p><button class="btn" onclick="startScan()">'+(photos.filter(Boolean).length===2?'Preview scan':'Try sample scan')+' →</button><p class="small">Two sample views are ready. Replace either with a photo from your device. Scanning stays on this device. Refreshing clears your changes.</p></div>')
 }
 function scanViews(){
  return '<div class="scanBoard">'+['front','side'].map(view=>{
@@ -131,7 +182,7 @@ function refreshMeasures(){
 function measurePanel(){
  const rows=VFScan.measureList()
  const fat=VFScan.state.measures&&VFScan.state.measures.bodyFat
- return '<div class="measureGrid" id="measureGrid">'+(rows.length?rows.map(([name,cm])=>'<div class="metric"><small>'+name+'</small><div class="num">'+VFScan.formatCm(cm)+' <small>cm</small></div></div>').join(''):'<p class="small">Measurements appear after Auto-Detect.</p>')+'</div>'+(fat!=null?'<p class="bf"><b>Body fat estimate</b> · '+VFScan.formatCm(fat)+'%</p>':'')
+ return unitToggle()+'<div class="measureGrid" id="measureGrid">'+(rows.length?rows.map(([name,cm])=>'<div class="metric"><small>'+name+'</small><div class="num">'+formatLength(cm)+' <small>'+lengthUnit()+'</small></div></div>').join('')+'<div class="metric"><small>Height</small><div class="num">'+formatHeight(heightCm)+'</div></div><div class="metric"><small>Weight</small><div class="num">'+formatWeight(weightKg)+' <small>'+weightUnit()+'</small></div></div>':'<p class="small">Measurements appear after Auto-Detect.</p>')+'</div>'+(fat!=null?'<p class="bf"><b>Body fat estimate</b> · '+VFScan.formatCm(fat)+'%</p>':'')
 }
 function paintScan(){
  document.querySelectorAll('.scanStage').forEach(stage=>{
@@ -214,7 +265,7 @@ function checkinPanel(){
  const m=VFScan.state.measures
  const waist=m?m.waist.circCm:vals[0]
  const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||checkinPhoto()]]
- return '<div class="panel checkins"><div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+VFScan.formatCm(cm)+' cm waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
+ return '<div class="panel checkins">'+unitToggle()+'<div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+formatLength(cm)+' '+lengthUnit()+' waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
 let plan={build:1,length:12,days:3,kit:1,diet:0},draft,phase=0,mode=0
@@ -235,8 +286,8 @@ function goals(){
 }
 function preferences(){
  document.body.className='tuning';window.scrollTo(0,0)
- const left=`<div class="panel pad"><details id="sizes"><summary>Measurements · cm</summary><p class="small">${VFScan.state.measures?'Today’s values come from the photo scan. Edit any number to fine-tune your milestones.':'Scan front and side photos to fill today’s measurements, or edit these values yourself.'}</p>
- <div class="fields"><b>Today</b><b id="end"></b>${names.map((name,i)=>[i,i+4].map(j=>`<label>${name}<input form="edit" aria-label="${name} ${j<4?'start':'target'}" id="v${j}" type="number" min="1" max="400" step=".1" required value="${vals[j]}"></label>`).join('')).join('')}</div></details></div>`
+ const left=`<div class="panel pad">${unitToggle()}<details id="sizes"><summary>Measurements · ${lengthUnit()}</summary><p class="small">${VFScan.state.measures?'Today’s values come from the photo scan. Edit any number to fine-tune your milestones.':'Scan front and side photos to fill today’s measurements, or edit these values yourself.'}</p>
+ <div class="fields"><b>Today</b><b id="end"></b>${names.map((name,i)=>[i,i+4].map(j=>`<label>${name}<input form="edit" aria-label="${name} ${j<4?'start':'target'}" id="v${j}" type="number" min="1" max="400" step=".1" required value="${formatLength(vals[j])}"></label>`).join('')).join('')}</div><p class="small">Height ${formatHeight(heightCm)} · Weight ${formatWeight(weightKg)} ${weightUnit()}</p></details></div>`
  const right=`<form id="edit" class="panel dark pad"><span class="kicker">02 &nbsp; / &nbsp; Your preferences</span><h2>Build your plan</h2>
  ${choices('length','Timeline',[3,6,9,12].map(n=>[n,n+' mo']))}
  ${choices('days','Training days per week',[2,3,4,5].map(n=>[n,n]))}
@@ -250,7 +301,7 @@ function preferences(){
  $('edit').onsubmit=e=>{e.preventDefault();go(4)}
 }
 function commit(){
- plan={...draft};vals=vals.map((_,j)=>+$('v'+j).value);custom=vals.some((v,i)=>v!==sample[i])
+ plan={...draft};vals=vals.map((_,j)=>+fromDisplayLength(+$('v'+j).value).toFixed(1));custom=vals.some((v,i)=>v!==sample[i])
  months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')
  month=0;phase=0;mode=0
 }
@@ -313,9 +364,9 @@ function draw(){
  $('status').textContent=month?'Illustrative 2D goal  ·  Swipe or use the arrows':photos[0]?'Your front photo':'Sample baseline  ·  Swipe or use the arrows'
  $('label').textContent=(custom?'Your':'Sample')+(month?' targets  /  Month '+month*3:' baseline')
  $('info').textContent=month?'Target measurements and change from day one.':(VFScan.state.measures?'Scanned baseline from your front and side photos.':'Start with two photos and enter your measurements.')
- $('metrics').innerHTML=names.map((v,i)=>{let x=vals[i]+(vals[i+4]-vals[i])*month*3/plan.length,delta=+(x-vals[i]).toFixed(1);return '<div class="row metric"><b>'+v+'</b><strong>'+(month?(delta>0?'+':'')+delta+' cm':'Start')+'</strong><span class="num">'+(+x.toFixed(1))+' <small>cm</small></span></div>'}).join('')
+ $('metrics').innerHTML=names.map((v,i)=>{let x=vals[i]+(vals[i+4]-vals[i])*month*3/plan.length,delta=toDisplayLength(x-vals[i]);return '<div class="row metric"><b>'+v+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(x)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>Profile</strong><span class="num">'+formatWeight(weightKg)+' <small>'+weightUnit()+'</small></span></div>'
 }
-function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;scanSex='female';scanBusy=false;VFScan.reset();go(2)}
+function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;saveProfile();VFScan.reset();go(2)}
 document.onkeydown=e=>{if($('hero')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Coach','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]]
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
@@ -455,8 +506,9 @@ async function requestRender(month, photo){
  try{data=text?JSON.parse(text):{}}catch{}
  if(!res.ok){
   const detail=(data&&data.error)||(!text||text.trim().startsWith('<')?'The render request did not return a readable error.':text.trim().slice(0,240))
-  throw new Error(detail||'Could not generate this milestone render.')
+  throw new Error(res.status+' · '+(detail||'Could not generate this milestone render.'))
  }
+ if(!data.image)throw new Error(res.status+' · The render route returned no image.')
  return data
 }
 async function generateMonth(i){
@@ -540,7 +592,7 @@ function timelineCarousel(){
    <div class="monthCopy">
     <b class="monthName">${monthLabel(i)}</b>
     <span class="monthMeta">${monthDate(i)} · ${i===0?'Baseline':i===12?'Goal milestone':'Milestone'}</span>
-    <div class="monthNums"><span>Waist <b>${VFScan.formatCm(s.waist)}</b> cm <em>${i?waistDelta:'Start'}</em></span><span>Chest <b>${VFScan.formatCm(s.chest)}</b> cm</span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
+    <div class="monthNums"><span>Waist <b>${formatLength(s.waist)}</b> ${lengthUnit()} <em>${i?(s.waistDelta>0?'+':'')+formatLength(s.waistDelta):'Start'}</em></span><span>Chest <b>${formatLength(s.chest)}</b> ${lengthUnit()}</span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
     <div class="monthActions"><label class="monthUpload">${monthPhotos[i]?'Replace photo':'Add scan photo'}<input type="file" accept="image/*" onchange="loadMonthPhoto(this,${i})"></label>${i?'<button type="button" class="monthRender" onclick="generateMonth('+i+')">'+(monthRenders[i]?'Regenerate':'Generate milestone')+'</button>':''}</div>
    </div>
   </article>`
@@ -549,6 +601,7 @@ function timelineCarousel(){
  return `<div class="monthCarousel">
   <div class="monthTrack" id="monthTrack">${slides}</div>
   <div class="monthPills" id="monthPills">${pills}</div>
+  ${unitToggle()}
   <p class="monthNote">${renderNote||'Illustrative goals, not predicted results.'}</p>
  </div>`
 }
@@ -580,7 +633,8 @@ function home(){
  <section class="snap snapMeasure"><div class="snapPad">
   <small>${m.scanned?'Scanned today':'Sample baseline'}</small><h2>Measurements</h2>
   <p>${m.previous?'Week-over-week change from your last saved scan.':'Scan again next week to unlock week-over-week deltas.'}</p>
-  <div class="measureHome">${m.keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+VFScan.formatCm(m.current[key])+'</b><small class="unit">cm</small>'+(m.previous?'<em>'+deltaLabel(m.current[key],m.previous[key])+'</em>':'')+'</div>').join('')}</div>
+  ${unitToggle()}
+  <div class="measureHome">${m.keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+formatLength(m.current[key])+'</b><small class="unit">'+lengthUnit()+'</small>'+(m.previous?'<em>'+deltaLabel(toDisplayLength(m.current[key]),toDisplayLength(m.previous[key]))+'</em>':'')+'</div>').join('')}<div><small>Height</small><b>${isImperial()?formatHeight(heightCm):VFScan.formatCm(heightCm)}</b><small class="unit">${isImperial()?'':'cm'}</small></div><div><small>Weight</small><b>${formatWeight(weightKg)}</b><small class="unit">${weightUnit()}</small></div></div>
   <p class="fatLine">Body fat estimate · ${VFScan.formatCm(m.current.bodyFat)}%${m.scanned?'':' · sample'}</p>
   <i class="feedHint">Swipe up</i>
  </div></section>

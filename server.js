@@ -5,6 +5,7 @@ const path = require('path')
 const ROOT = __dirname
 const PORT = Number(process.env.PORT) || 8080
 const MODEL = 'gpt-image-2.6-sunburst'
+const FALLBACK_MODEL = 'gpt-image-2.6-flare'
 const MAX_BODY = 6 * 1024 * 1024
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_RENDERS = 12
@@ -159,34 +160,71 @@ async function openaiFetch(pathname, headers, body) {
   }
 }
 
-async function openaiEdit(prompt, photo) {
-  const file = photoFile(photo)
-  const form = new FormData()
-  form.append('model', MODEL)
-  form.append('prompt', prompt)
-  form.append('image', file.blob, file.filename)
-  form.append('size', '1024x1536')
-  form.append('quality', 'medium')
-  form.append('output_format', 'png')
-  form.append('background', 'opaque')
-  form.append('n', '1')
-  const response = await openaiFetch('/images/edits', {}, form)
-  return readOpenAI(response)
-}
-
-async function openaiGenerate(prompt) {
-  const response = await openaiFetch('/images/generations', {
-    'Content-Type': 'application/json'
-  }, JSON.stringify({
-    model: MODEL,
+function imageFields(model, prompt) {
+  return {
+    model,
     prompt,
     size: '1024x1536',
     quality: 'medium',
     output_format: 'png',
     background: 'opaque',
     n: 1
+  }
+}
+
+async function openaiEdit(prompt, photo, model) {
+  const file = photoFile(photo)
+  const form = new FormData()
+  const fields = imageFields(model, prompt)
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value))
+  form.append('image', file.blob, file.filename)
+  const response = await openaiFetch('/images/edits', {}, form)
+  return readOpenAI(response)
+}
+
+async function openaiEditJson(prompt, photo, model) {
+  const response = await openaiFetch('/images/edits', {
+    'Content-Type': 'application/json'
+  }, JSON.stringify({
+    ...imageFields(model, prompt),
+    images: [{ image_url: photo }]
   }))
   return readOpenAI(response)
+}
+
+async function openaiGenerate(prompt, model) {
+  const response = await openaiFetch('/images/generations', {
+    'Content-Type': 'application/json'
+  }, JSON.stringify(imageFields(model, prompt)))
+  return readOpenAI(response)
+}
+
+function shouldFallback(error) {
+  if (!error || error.status === 401) return false
+  return true
+}
+
+async function renderWithModels(photo, prompt) {
+  const models = [MODEL, FALLBACK_MODEL]
+  let lastError
+  for (const model of models) {
+    try {
+      if (photo) {
+        try {
+          return { image: await openaiEdit(prompt, photo, model), mode: 'edit', model }
+        } catch (error) {
+          if (error.status !== 400) throw error
+          return { image: await openaiEditJson(prompt, photo, model), mode: 'edit', model }
+        }
+      }
+      return { image: await openaiGenerate(prompt, model), mode: 'generate', model }
+    } catch (error) {
+      lastError = error
+      console.error('milestone model failed', model, error.status, error.message)
+      if (!shouldFallback(error) || model === FALLBACK_MODEL) throw error
+    }
+  }
+  throw lastError
 }
 
 function parseRenderRequest(body) {
@@ -215,12 +253,7 @@ function parseRenderRequest(body) {
 async function renderMilestone(body) {
   const { month, build, sex, photo } = parseRenderRequest(body)
   const prompt = milestonePrompt(month, build, sex, Boolean(photo))
-  if (photo) {
-    const image = await openaiEdit(prompt, photo)
-    return { image, mode: 'edit', model: MODEL }
-  }
-  const image = await openaiGenerate(prompt)
-  return { image, mode: 'generate', model: MODEL }
+  return renderWithModels(photo, prompt)
 }
 
 function serveStatic(req, res) {
@@ -255,11 +288,11 @@ const server = http.createServer(async (req, res) => {
       const body = raw ? JSON.parse(raw) : {}
       parseRenderRequest(body)
       if (!configured()) {
-        send(res, 503, { error: 'Image generation is not configured.', configured: false })
+        send(res, 503, { error: 'Image generation is not configured.', status: 503, configured: false })
         return
       }
       if (!allowRender(clientIp(req))) {
-        send(res, 429, { error: 'Too many milestone renders. Try again later.' })
+        send(res, 429, { error: 'Too many milestone renders. Try again later.', status: 429 })
         return
       }
       const result = await renderMilestone(body)
@@ -270,7 +303,7 @@ const server = http.createServer(async (req, res) => {
         ? 'Send a valid render request.'
         : (error.message || 'Could not generate this milestone render.')
       console.error('body-render failed', status, message)
-      send(res, status, { error: message })
+      send(res, status, { error: message, status })
     }
     return
   }

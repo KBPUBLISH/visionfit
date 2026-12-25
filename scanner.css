@@ -15,6 +15,13 @@
 .scanTools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .scanTools button,.scanTools label{flex:1;min-width:120px;border-radius:10px;background:#f1f1ed;padding:10px 8px;font-size:12px;text-align:center}
 .scanTools button[aria-pressed=true]{background:var(--y)}
+.unitToggle{display:flex;gap:8px;margin:12px 0 4px}
+.unitToggle button{flex:1;min-height:40px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:800}
+.unitToggle button[aria-pressed=true]{background:var(--y);color:#111}
+.panel.dark .unitToggle button{background:#303030;color:#fff}
+.panel.dark .unitToggle button[aria-pressed=true]{background:var(--y);color:#111}
+.snapMeasure .unitToggle button,.snapBody .unitToggle button{background:#ecece8;color:#111;border:1px solid #ddd}
+.snapMeasure .unitToggle button[aria-pressed=true],.snapBody .unitToggle button[aria-pressed=true]{background:var(--y);color:#111;border-color:var(--y)}
 .heightRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .heightRow select{display:block;width:100%;border-radius:10px;border:1px solid #ccc;background:white;color:black;font-size:19px;padding:12px;margin-top:5px}
 .measureGrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}

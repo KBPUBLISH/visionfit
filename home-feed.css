@@ -51,6 +51,8 @@ body.suite.home footer{display:none}
 .monthPills button{flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:700}
 .monthPills button[aria-pressed=true]{background:var(--y);color:#111}
 .monthNote{margin:0;text-align:center;font:italic 12px Arial;color:#555}
+.snapBody .unitToggle{margin:0}
+.snapMeasure .unitToggle{margin:0 0 8px}
 .snapMeasure{background:#f7f7f4;color:#121212}
 .snapMeasure h2,.snapMeasure .num{color:#121212}
 .snapMeasure p{color:#555}

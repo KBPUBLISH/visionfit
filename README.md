@@ -4,7 +4,7 @@ Mobile fitness prototype with guided 30 min, 45 min, and 1 hr workouts, live ele
 
 ## Home feed
 
-Home is a vertical snap-scroll feed. Swipe up or down, or use the side dots, to move between Today’s Workout, the 12-month Body Timeline, Measurements & Stats, and Nutrition & Goals. The timeline is a white horizontal carousel from Starting through Month 12 / Goal, with month pills, milestone dates, waist and body-fat deltas, and a photo upload for each month. **Generate milestone** asks the server to render that month. If a front photo is available, the server edits that photo so the render keeps the person's likeness. If no photo is uploaded, it generates a preview instead. The Before / Intermediate / Goal check-in can generate the same progression renders. Quick scan opens the 2-photo body scanner.
+Home is a vertical snap-scroll feed. Swipe up or down, or use the side dots, to move between Today’s Workout, the 12-month Body Timeline, Measurements & Stats, and Nutrition & Goals. The timeline is a white horizontal carousel from Starting through Month 12 / Goal, with month pills, milestone dates, waist and body-fat deltas, and a photo upload for each month. **Generate milestone** asks the server to render that month. If a front photo is available, the server edits that photo so the render keeps the person's likeness. If no photo is uploaded, it generates a preview instead. The Before / Intermediate / Goal check-in can generate the same progression renders. Quick scan opens the 2-photo body scanner. Height and weight stay in the profile, and a Metric / Imperial switch updates displayed measurements across Body Scan, Home, and Goals.
 
 ## Try the workout
 
