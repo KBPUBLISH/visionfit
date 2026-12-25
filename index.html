@@ -89,29 +89,76 @@ const icons=[
 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M12 12l9-9',
 'M3 19h18M5 15v-4m7 4V5m7 10V8',
 'M5 4h14v17H5z M9 2v4m6-4v4m-6 5h6m-6 5h4']
+let goalLooks=[null,null,null], goalLookNote=['','',''], goalLookBusy=false
+function goalLookPhoto(){
+ return uploadedFront()||((VFScan.state.views.front&&VFScan.state.views.front.photo)||null)
+}
 function cover(){window.scrollTo(0,0);
  document.body.classList.add('cover')
- $('app').innerHTML=`<div class="hero" id="hero"><div id="portrait"></div>
- <div class="headrow"><b>Choose your goal</b><span id="count"></span></div>
- <div class="caption"><small id="benefit"></small><h1 id="look"></h1></div>
- </div><div class="deck"><div class="row">${builds.map((name,i)=>`<button onclick="flip(${i})">${name}</button>`).join('')}</div>
+ const photo=goalLookPhoto()
+ $('app').innerHTML=`<div class="goalLooks" id="goalLooks"><div class="goalLooksHead"><b>Choose your goal</b><span>Your body, three looks</span></div>
+ <div class="goalLookGrid">${builds.map((name,i)=>goalLookCard(i)).join('')}</div>
+ <p class="goalLookStatus" id="goalLookStatus">${photo?'Generating your Lean, Athletic, and Muscular looks…':'Upload a front photo to generate looks of your own body.'}</p>
+ ${photo?'':'<button type="button" class="btn" onclick="generateGoalLooks()">Generate my 3 goal looks</button>'}
  <button class="btn" onclick="preferences()">Set my timeline <span>→</span></button></div>`
- let x
- $('hero').onpointerdown=e=>x=e.clientX
- $('hero').onpointerup=e=>{if(Math.abs(x-e.clientX)>32)flip(draft.build+(x>e.clientX?1:-1))}
  flip(draft.build)
+ if(photo&&!goalLooks.some(Boolean)&&!goalLookBusy)generateGoalLooks()
+}
+function goalLookCard(i){
+ const image=goalLooks[i]
+ const note=goalLookNote[i]||(!image&&goalLookBusy?'Generating…':'')
+ return `<button type="button" class="goalLookCard" aria-pressed="${draft.build===i}" onclick="flip(${i})">
+  <span class="goalLookVisual">${image?'<img alt="'+builds[i]+' goal look" src="'+image+'">':'<i>'+(note||builds[i])+'</i>'}</span>
+  <b>${builds[i]}</b><small>${focuses[i]}</small>
+  ${note&&image?'<em>'+note+'</em>':''}
+ </button>`
+}
+function paintGoalLooks(){
+ const grid=document.querySelector('.goalLookGrid')
+ if(!grid)return
+ grid.innerHTML=builds.map((name,i)=>goalLookCard(i)).join('')
+ const status=$('goalLookStatus')
+ if(status)status.textContent=goalLookBusy?'Generating your Lean, Athletic, and Muscular looks…':(goalLooks.every(Boolean)?'Choose the look that matches your goal.':'')
 }
 function flip(i){
- i=(i+3)%3;draft.build=i
- $('portrait').style.backgroundPosition=(i*50)+'% top'
- $('portrait').animate([{opacity:.64,transform:'scale(1.035)'},{opacity:1,transform:'scale(1)'}],{duration:350})
- $('count').textContent='0'+(i+1)+' / 03'
- $('look').textContent=builds[i]
- $('benefit').textContent=focuses[i]
- document.querySelectorAll('.deck .row button').forEach((el,j)=>el.setAttribute('aria-pressed',j===i))
+ draft.build=(i+builds.length)%builds.length
+ document.querySelectorAll('.goalLookCard').forEach((el,j)=>el.setAttribute('aria-pressed',j===draft.build))
+}
+async function requestGoalLook(build, photo){
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month:12,build,sex:scanSex,photo,measures:currentMeasures()})})
+ const text=await res.text()
+ let data={}
+ try{data=text?JSON.parse(text):{}}catch{}
+ if(!res.ok)throw new Error(res.status+' · '+((data&&data.error)||'Could not generate this goal look.'))
+ if(!data.image)throw new Error(res.status+' · The render route returned no image.')
+ return data
+}
+async function generateGoalLooks(){
+ if(goalLookBusy)return
+ goalLookBusy=true
+ paintGoalLooks()
+ try{
+  const src=goalLookPhoto()
+  const photo=src?await renderPhoto(src):null
+  for(let i=0;i<builds.length;i++){
+   goalLookNote[i]='Generating…'
+   paintGoalLooks()
+   try{
+    const data=await requestGoalLook(i, photo)
+    goalLooks[i]=data.image
+    goalLookNote[i]=''
+   }catch(error){
+    goalLookNote[i]=error.message||'Could not generate this goal look.'
+   }
+   paintGoalLooks()
+  }
+ }finally{
+  goalLookBusy=false
+  paintGoalLooks()
+ }
 }
 function go(n){
- if(step===2&&n>=3&&$('hero')){plan.build=draft.build;month=0;phase=0}
+ if(step===2&&n>=3&&draft){plan.build=draft.build;month=0;phase=0}
  if(step===2&&n>=3&&$('edit')){if(!$('edit').reportValidity())return;commit()}
  document.body.className='';document.body.dataset.screen=n;clearInterval(spin);spin=null;clearTimeout(scan);step=n
  navigation(n)
@@ -159,18 +206,99 @@ async function startScan(){
 function capture(){
  layout('Front & side photos', '<div class="panel pad">'+pair()+profileFields()+'<div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button></div><p class="small" id="scanHint">'+(scanBusy?'Detecting pose and silhouette…':VFScan.state.measures?'Scan ready. Open Body scan to fine-tune the calipers.':'Upload both photos to run the on-device scan automatically.')+'</p></div>', '<div class="panel pad dark"><span class="kicker">01 / Photo setup</span><h2>Head to toe</h2><p>Stand against a plain wall. Keep the camera level and far enough back to include your feet.</p><p>Face forward with arms relaxed, then turn 90° without moving the camera.</p><button class="btn" onclick="startScan()">'+(photos.filter(Boolean).length===2?'Preview scan':'Try sample scan')+' →</button><p class="small">Two sample views are ready. Replace either with a photo from your device. Scanning stays on this device. Refreshing clears your changes.</p></div>')
 }
+let scanFocus='all', scanZoom={front:1,side:1}
+const scanFocuses=[['all','All'],['height','Height'],['shoulder','Shoulders'],['chest','Chest'],['waist','Waist'],['hips','Hips'],['thigh','Thigh'],['bicep','Bicep'],['forearm','Forearm'],['wrist','Wrist']]
+function scanPills(){
+ return '<div class="scanPills" role="tablist" aria-label="Focus measurement">'+scanFocuses.map(([id,label])=>'<button type="button" aria-pressed="'+(scanFocus===id)+'" onclick="setScanFocus(\''+id+'\')">'+label+'</button>').join('')+'</div>'
+}
+function setScanFocus(id){
+ scanFocus=id
+ document.querySelectorAll('.scanPills button').forEach(btn=>btn.setAttribute('aria-pressed', btn.textContent===scanFocuses.find(item=>item[0]===id)[1]))
+ paintScan()
+}
+function setScanZoom(view, zoom){
+ scanZoom[view]=zoom
+ const stage=document.querySelector('.scanStage[data-view="'+view+'"]')
+ if(stage){
+  stage.classList.toggle('zoomed', zoom>1)
+  const btn=stage.querySelector('.scanZoom')
+  if(btn)btn.textContent=zoom>1?'Reset':'Zoom 2x'
+ }
+  requestAnimationFrame(()=>{paintScan(); focusZoomedStage(view)})
+}
+function focusZoomedStage(view){
+ const stage=document.querySelector('.scanStage[data-view="'+view+'"]')
+ if(!stage||!stage.classList.contains('zoomed'))return
+ const dot=stage.querySelector('.dot')
+ if(dot)dot.scrollIntoView({block:'center',inline:'center'})
+}
 function scanViews(){
- return '<div class="scanBoard">'+['front','side'].map(view=>{
+ return scanPills()+'<div class="scanBoard">'+['front','side'].map(view=>{
   const data=VFScan.state.views[view]
   const src=data?(VFScan.state.cutout?data.cutout:data.photo):photoSrc(view==='side'?1:0)
-  return '<div class="scanStage" data-view="'+view+'"><small>'+(view==='side'?'Side':'Front')+'</small><div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
+  const zoom=scanZoom[view]||1
+  return '<div class="scanStage'+(zoom>1?' zoomed':'')+'" data-view="'+view+'"><div class="scanStageHead"><small>'+(view==='side'?'Side':'Front')+'</small><button type="button" class="scanZoom" onclick="setScanZoom(\''+view+'\','+(zoom>1?1:2)+')">'+(zoom>1?'Reset':'Zoom 2x')+'</button></div><div class="frame"><img alt="'+(view==='side'?'Side':'Front')+' scan" src="'+src+'"><canvas class="overlay"></canvas></div></div>'
  }).join('')+'</div>'
+}
+function caliperVisible(id){
+ if(scanFocus==='all')return true
+ if(scanFocus==='height')return id==='crown'||id==='feet'
+ return id===scanFocus
+}
+function caliperReadout(view,id,edge){
+ if(id==='crown'||id==='feet')return 'Height · '+formatHeight(heightCm)
+ const key=id==='shoulder'?'shoulders':id
+ const measure=VFScan.state.measures&&VFScan.state.measures[key]
+ const label=(VFScan.MEASURE_LABELS[key]||id)+' · '+(view==='side'?'Side':'Front')+' '+(edge==='left'?'left':'right')
+ if(!measure)return label
+ return label+' · '+formatLength(measure.circCm)+' '+lengthUnit()
+}
+function loupeNode(){
+ let loupe=document.getElementById('scanLoupe')
+ if(loupe)return loupe
+ loupe=document.createElement('div')
+ loupe.id='scanLoupe'
+ loupe.innerHTML='<canvas width="148" height="148"></canvas><i></i><b></b>'
+ document.body.appendChild(loupe)
+ return loupe
+}
+function hideLoupe(){
+ const loupe=document.getElementById('scanLoupe')
+ if(loupe)loupe.classList.remove('on')
+}
+function showLoupe(view,id,edge,clientX,clientY){
+ const data=VFScan.state.views[view]
+ if(!data)return
+ const cal=data.calipers[id]
+ const x=(id==='crown'||id==='feet')?cal.x:edge==='left'?cal.left:cal.right
+ const y=cal.y
+ const loupe=loupeNode(), canvas=loupe.querySelector('canvas'), ctx=canvas.getContext('2d')
+ const zoom=2.75, size=canvas.width, span=size/zoom
+ ctx.imageSmoothingEnabled=false
+ ctx.fillStyle='#111'
+ ctx.fillRect(0,0,size,size)
+ const source=data.canvas||null
+ if(source)ctx.drawImage(source, x-span/2, y-span/2, span, span, 0, 0, size, size)
+ ctx.strokeStyle='#fff'
+ ctx.lineWidth=1
+ ctx.beginPath(); ctx.moveTo(size/2, size/2-16); ctx.lineTo(size/2, size/2+16); ctx.moveTo(size/2-16, size/2); ctx.lineTo(size/2+16, size/2); ctx.stroke()
+ ctx.strokeStyle='#19d3ea'
+ ctx.beginPath(); ctx.arc(size/2, size/2, 3, 0, Math.PI*2); ctx.stroke()
+ loupe.querySelector('b').textContent=caliperReadout(view,id,edge)
+ const box=size+8
+ let left=clientX-box/2
+ let top=clientY-box-36
+ if(top<8)top=clientY+36
+ left=Math.max(8, Math.min(window.innerWidth-box-8, left))
+ loupe.style.left=left+'px'
+ loupe.style.top=top+'px'
+ loupe.classList.add('on')
 }
 function refreshMeasures(){
  const panel=document.querySelector('.panel.dark.pad')
  if(!panel)return
  const grid=$('measureGrid'), fat=panel.querySelector('.bf')
- if(grid)grid.outerHTML=measurePanel().replace(/<p class="bf">[\s\S]*$/,'')
+ if(grid)grid.outerHTML=measurePanel().replace(/^[\s\S]*?(<div class="measureGrid")/,'$1').replace(/<p class="bf">[\s\S]*$/,'')
  const nextFat=VFScan.state.measures&&VFScan.state.measures.bodyFat
  if(fat)fat.remove()
  if(nextFat!=null){
@@ -179,10 +307,53 @@ function refreshMeasures(){
   const review=$('review'); if(review)review.before(p)
  }
 }
+let editingMeasure=null
+function measureKey(name){
+ return ({Chest:'chest',Waist:'waist',Hips:'hips',Shoulders:'shoulders',Bicep:'bicep',Forearm:'forearm',Wrist:'wrist',Thigh:'thigh'})[name]
+}
+function measureButton(key,label,value,unit){
+ if(editingMeasure===key){
+  const shown=key==='weight'?formatWeight(weightKg):key==='height'?(isImperial()?(heightCm/2.54).toFixed(1):VFScan.formatCm(heightCm)):formatLength(value)
+  return '<div class="metric"><small>'+label+'</small><input class="measureEdit" id="measureEdit" type="number" inputmode="decimal" step="0.1" min="1" value="'+shown+'" aria-label="'+label+' '+unit+'" onkeydown="if(event.key===\'Enter\')commitMeasure(\''+key+'\')" onblur="commitMeasure(\''+key+'\')"><small>'+unit+'</small></div>'
+ }
+ const shown=key==='height'?formatHeight(heightCm):key==='weight'?formatWeight(weightKg)+' <small>'+weightUnit()+'</small>':formatLength(value)+' <small>'+lengthUnit()+'</small>'
+ return '<button type="button" class="metric" onclick="beginMeasureEdit(\''+key+'\')"><small>'+label+'</small><div class="num">'+shown+'</div></button>'
+}
+function beginMeasureEdit(key){
+ editingMeasure=key
+ refreshMeasures()
+ const input=$('measureEdit')
+ if(input){input.focus(); input.select()}
+}
+function commitMeasure(key){
+ const input=$('measureEdit')
+ if(!input||editingMeasure!==key)return
+ const typed=+input.value
+ editingMeasure=null
+ if(!typed||typed<=0){refreshMeasures(); return}
+ if(key==='weight'){
+  weightKg=fromDisplayWeight(typed)
+  saveProfile()
+ }else if(key==='height'){
+  heightCm=isImperial()?typed*2.54:typed
+  VFScan.setHeight(heightCm)
+  saveProfile()
+  if(VFScan.state.measures)VFScan.state.measures.bodyFat=VFScan.rfmBodyFat(heightCm,VFScan.state.measures.waist.circCm,scanSex)
+ }else if(VFScan.state.measures){
+  VFScan.setCircumference(key, fromDisplayLength(typed))
+ }
+ if(VFScan.state.measures)applyScanToVals()
+ refreshMeasures()
+}
+function currentMeasures(){
+ const m=homeMeasures().current
+ return {chest:m.chest,waist:m.waist,hips:m.hips,shoulders:m.shoulders,bicep:m.bicep,forearm:m.forearm,wrist:m.wrist,thigh:m.thigh,heightCm,weightKg,bodyFat:m.bodyFat}
+}
 function measurePanel(){
  const rows=VFScan.measureList()
  const fat=VFScan.state.measures&&VFScan.state.measures.bodyFat
- return unitToggle()+'<div class="measureGrid" id="measureGrid">'+(rows.length?rows.map(([name,cm])=>'<div class="metric"><small>'+name+'</small><div class="num">'+formatLength(cm)+' <small>'+lengthUnit()+'</small></div></div>').join('')+'<div class="metric"><small>Height</small><div class="num">'+formatHeight(heightCm)+'</div></div><div class="metric"><small>Weight</small><div class="num">'+formatWeight(weightKg)+' <small>'+weightUnit()+'</small></div></div>':'<p class="small">Measurements appear after Auto-Detect.</p>')+'</div>'+(fat!=null?'<p class="bf"><b>Body fat estimate</b> · '+VFScan.formatCm(fat)+'%</p>':'')
+ const heightUnit=isImperial()?'in':'cm'
+ return unitToggle()+'<div class="measureGrid" id="measureGrid">'+(rows.length?rows.map(([name,cm])=>measureButton(measureKey(name),name,cm,lengthUnit())).join('')+measureButton('height','Height',heightCm,heightUnit)+measureButton('weight','Weight',weightKg,weightUnit()):'<p class="small">Measurements appear after Auto-Detect.</p>')+'</div>'+(fat!=null?'<p class="bf"><b>Body fat estimate</b> · '+VFScan.formatCm(fat)+'%</p>':'')
 }
 function paintScan(){
  document.querySelectorAll('.scanStage').forEach(stage=>{
@@ -204,6 +375,7 @@ function paintScan(){
    ctx.putImageData(overlay,0,0)
   }
   const addDot=(id,edge,x,y,label)=>{
+   if(!caliperVisible(id))return
    const px=x/data.width*100, py=y/data.height*100
    const dot=document.createElement('button')
    dot.type='button'; dot.className='dot'+(id==='crown'||id==='feet'?' '+id:'')
@@ -215,6 +387,7 @@ function paintScan(){
   addDot('crown','mid',data.calipers.crown.x,data.calipers.crown.y,'Crown')
   addDot('feet','mid',data.calipers.feet.x,data.calipers.feet.y,'Feet')
   VFScan.LEVELS.forEach(level=>{
+   if(!caliperVisible(level))return
    const cal=data.calipers[level]
    const guide=document.createElement('i'); guide.className='guide'
    guide.style.left=(Math.min(cal.left,cal.right)/data.width*100)+'%'
@@ -242,15 +415,16 @@ function bindDot(dot,view,id,edge){
    const px=((id==='crown'||id==='feet')?cal.x:edge==='left'?cal.left:cal.right)/data.width*100
    const py=cal.y/data.height*100
    dot.style.left=px+'%'; dot.style.top=py+'%'
-   applyScanToVals(); refreshMeasures()
+   applyScanToVals(); refreshMeasures(); showLoupe(view,id,edge,ev.clientX,ev.clientY)
   }
-  const up=()=>{dot.onpointermove=null;dot.onpointerup=null;paintScan();refreshMeasures()}
+  const up=()=>{dot.onpointermove=null;dot.onpointerup=null;hideLoupe();paintScan();refreshMeasures()}
   dot.onpointermove=move; dot.onpointerup=up
+  showLoupe(view,id,edge,e.clientX,e.clientY)
  }
 }
 function analyze(){
  const ready=!!VFScan.state.measures
- layout('Body scan','<div class="panel pad">'+(ready||scanBusy?scanViews():pair(true))+'<div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button><button type="button" aria-pressed="'+VFScan.state.overlay+'" onclick="VFScan.setOverlay(!VFScan.state.overlay);analyze()">Silhouette overlay</button><button type="button" aria-pressed="'+VFScan.state.cutout+'" onclick="VFScan.setCutout(!VFScan.state.cutout);analyze()">Clean cutout</button></div></div>','<div class="panel dark pad"><span class="kicker">02 / Body scan</span><h2 id="scanTitle">'+(scanBusy?'Scanning both views…':ready?'Ready for review':'Waiting for photos')+'</h2><p>'+(VFScan.state.error?VFScan.state.error:ready?'Drag any cyan or yellow caliper to fine-tune. Circumferences update live from the front and side widths.':'The scanner finds crown, feet, and body edges on both photos, then estimates circumferences from your height.')+'</p>'+measurePanel()+'<button class="btn" onclick="go(2)" id="review">'+(ready?'Choose goals →':'Skip to goals →')+'</button><p class="small">Estimates from photos, not a medical measurement.</p></div>')
+ layout('Body scan','<div class="panel pad">'+(ready||scanBusy?scanViews():pair(true))+'<div class="scanTools"><button type="button" onclick="autoDetect()">Auto-Detect</button><button type="button" aria-pressed="'+VFScan.state.overlay+'" onclick="VFScan.setOverlay(!VFScan.state.overlay);analyze()">Silhouette overlay</button><button type="button" aria-pressed="'+VFScan.state.cutout+'" onclick="VFScan.setCutout(!VFScan.state.cutout);analyze()">Clean cutout</button></div></div>','<div class="panel dark pad"><span class="kicker">02 / Body scan</span><h2 id="scanTitle">'+(scanBusy?'Scanning both views…':ready?'Ready for review':'Waiting for photos')+'</h2><p>'+(VFScan.state.error?VFScan.state.error:ready?'Pick a measurement, then drag a caliper. The loupe above your finger shows the exact edge.':'The scanner finds crown, feet, and body edges on both photos, then estimates circumferences from your height.')+'</p>'+measurePanel()+'<button class="btn" onclick="go(2)" id="review">'+(ready?'Choose goals →':'Skip to goals →')+'</button><p class="small">Estimates from photos, not a medical measurement.</p></div>')
  if(ready){requestAnimationFrame(paintScan);return}
  if(!(photos[0]&&photos[1])){photos[0]='samples/front.jpg';photos[1]='samples/side.jpg'}
  if(!scanBusy)autoDetect()
@@ -264,19 +438,41 @@ function checkinPanel(){
  const weeks=plan.length*4, mid=Math.round(weeks/2)
  const m=VFScan.state.measures
  const waist=m?m.waist.circCm:vals[0]
- const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||checkinPhoto()]]
+ const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||goalLooks[plan.build]||checkinPhoto()]]
  return '<div class="panel checkins">'+unitToggle()+'<div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+formatLength(cm)+' '+lengthUnit()+' waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
-let plan={build:1,length:12,days:3,kit:1,diet:0},draft,phase=0,mode=0
+let plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1},draft,phase=0,mode=0
+const durations=[30,45,60], nutritionLevels=['Occasional','Steady','Consistent'], experienceLevels=['Beginner','Intermediate','Advanced']
+function estimateTimeline(source=draft||plan){
+ const waist=vals[0]
+ const fat=VFScan.rfmBodyFat(heightCm, waist, scanSex)||25
+ const goalFat=source.build===0?(scanSex==='male'?12:20):source.build===1?(scanSex==='male'?15:23):(scanSex==='male'?14:22)
+ let months=Math.ceil(Math.max(1.5, Math.abs(fat-goalFat))/1.15)
+ if(source.build===2)months=Math.max(months,6)
+ months*=({2:1.25,3:1.1,4:1,5:0.9}[source.days]||1)
+ months*=({30:1.15,45:1,60:0.9}[source.duration]||1)
+ months*=([1.25,1,0.85][source.nutrition]||1)
+ months*=([0.9,1,1.15][source.experience]||1)
+ months=Math.max(3, Math.min(12, Math.ceil(months)))
+ return Math.ceil(months/3)*3
+}
+function applyGoalTargets(){
+ const drop=draft.build===0?8:draft.build===1?5:3
+ vals[4]=Math.max(60, +(vals[0]-drop).toFixed(1))
+ vals[5]=+(vals[1]+(draft.build===2?4:draft.build===1?2:0)).toFixed(1)
+ vals[6]=+(vals[2]+(draft.build===2?2:draft.build===1?1:0)).toFixed(1)
+ vals[7]=+(vals[3]+(draft.build===2?2:1)).toFixed(1)
+}
 function model(b,i){
  return figure(!i?0:b===0?Math.max(1,i-2):b===2?Math.min(i+1,4):i)
 }
 function choose(key,value){
  draft[key]=value
+ draft.length=estimateTimeline(draft)
  document.querySelectorAll('[data-field="'+key+'"]').forEach(el=>el.setAttribute('aria-pressed',+el.dataset.value===value))
- $('end').textContent='Month '+draft.length
- $('summary').textContent=focuses[draft.build]+' · '+draft.length+' months'
+ if($('end'))$('end').textContent=draft.length+' months'
+ if($('summary'))$('summary').textContent='Estimated timeline · '+draft.length+' months'
 }
 function choices(key,title,list){
  return '<div class="setting"><b>'+title+'</b><div class="choices">'+list.map(([v,label])=>'<button type="button" data-field="'+key+'" data-value="'+v+'" aria-pressed="'+(v===draft[key])+'" onclick="choose(\''+key+'\','+v+')">'+label+'</button>').join('')+'</div></div>'
@@ -286,24 +482,45 @@ function goals(){
 }
 function preferences(){
  document.body.className='tuning';window.scrollTo(0,0)
- const left=`<div class="panel pad">${unitToggle()}<details id="sizes"><summary>Measurements · ${lengthUnit()}</summary><p class="small">${VFScan.state.measures?'Today’s values come from the photo scan. Edit any number to fine-tune your milestones.':'Scan front and side photos to fill today’s measurements, or edit these values yourself.'}</p>
- <div class="fields"><b>Today</b><b id="end"></b>${names.map((name,i)=>[i,i+4].map(j=>`<label>${name}<input form="edit" aria-label="${name} ${j<4?'start':'target'}" id="v${j}" type="number" min="1" max="400" step=".1" required value="${formatLength(vals[j])}"></label>`).join('')).join('')}</div><p class="small">Height ${formatHeight(heightCm)} · Weight ${formatWeight(weightKg)} ${weightUnit()}</p></details></div>`
+ const left=`<div class="panel pad">${unitToggle()}<p class="kicker">Starting measurements</p><p class="small">${VFScan.state.measures?'These come from your body scan and any exact values you typed.':'Scan first for your starting measurements. Sample values are used until then.'}</p>
+ <div class="fields"><b>Waist</b><b>${formatLength(vals[0])} ${lengthUnit()}</b><b>Chest</b><b>${formatLength(vals[1])} ${lengthUnit()}</b><b>Height</b><b>${formatHeight(heightCm)}</b><b>Weight</b><b>${formatWeight(weightKg)} ${weightUnit()}</b></div>
+ <p class="timelineEstimate"><small>Estimated timeline to ${builds[draft.build]}</small><strong id="end">${draft.length} months</strong></p></div>`
  const right=`<form id="edit" class="panel dark pad"><span class="kicker">02 &nbsp; / &nbsp; Your preferences</span><h2>Build your plan</h2>
- ${choices('length','Timeline',[3,6,9,12].map(n=>[n,n+' mo']))}
  ${choices('days','Training days per week',[2,3,4,5].map(n=>[n,n]))}
+ ${choices('duration','Workout duration',durations.map(n=>[n,n+' min']))}
+ ${choices('nutrition','Nutrition consistency',nutritionLevels.map((v,i)=>[i,v]))}
+ ${choices('experience','Experience level',experienceLevels.map((v,i)=>[i,v]))}
  ${choices('kit','Equipment',gear.map((v,i)=>[i,v]))}
- ${choices('diet','Meals',diets.map((v,i)=>[i,v]))}
  <p id="summary" aria-live="polite"></p><button class="btn">Create my plan →</button>
- <p class="small" style="margin-bottom:0">Your timeline sets review dates. A shorter plan won’t increase training intensity or restrict food.</p></form>`
- layout('Your timeline',left,right);$('app').insertAdjacentHTML('afterbegin','<button class="back" onclick="document.body.className=\'\';cover()">'+builds[draft.build]+' · Change goal</button>')
- choose('length',draft.length)
- document.querySelectorAll('#sizes input').forEach(i=>i.oninvalid=()=>{$('sizes').open=true})
- $('edit').onsubmit=e=>{e.preventDefault();go(4)}
+ <p class="small" style="margin-bottom:0">The timeline is calculated from your starting measurements, goal, and these answers.</p></form>`
+ layout('Your plan',left,right);$('app').insertAdjacentHTML('afterbegin','<button class="back" onclick="document.body.className=\'\';cover()">'+builds[draft.build]+' · Change goal</button>')
+ choose('days',draft.days)
+ $('edit').onsubmit=e=>{e.preventDefault();go(4);generatePlanLooks()}
 }
 function commit(){
- plan={...draft};vals=vals.map((_,j)=>+fromDisplayLength(+$('v'+j).value).toFixed(1));custom=vals.some((v,i)=>v!==sample[i])
+ plan={...draft};applyGoalTargets();custom=true
+ if(workouts[plan.duration])workoutMins=plan.duration
  months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')
  month=0;phase=0;mode=0
+}
+async function generatePlanLooks(){
+ if(renderBusy)return
+ renderBusy=true
+ renderNote='Generating your '+plan.length+'-month looks…'
+ try{
+  const src=uploadedFront()
+  const photo=src?await renderPhoto(src):null
+  for(let target=0; target<=plan.length; target+=3){
+   renderNote='Generating '+(target?target+' mo':'Start')+' look…'
+   const data=await requestRender(target, photo)
+   monthRenders[target]=data.image
+  }
+  renderNote='Your '+plan.length+'-month looks are ready. Illustrative, not predicted results.'
+ }catch(error){
+  renderNote=error.message||'Could not generate the timeline looks.'
+ }
+ renderBusy=false
+ if(step===4)planPage()
 }
 function planPage(tab=mode){
  document.body.classList.toggle('food',!!tab);mode=tab
@@ -325,7 +542,9 @@ function planPage(tab=mode){
  const meals=foods.map((text,i)=>`<div class="day"><small>${['AM','Noon','PM','Eve'][i]}</small><div><b>${['Breakfast','Lunch','Snack','Dinner'][i]}</b><div class="sub">${text}</div></div></div>`).join('')
  const left=`<div class="panel pad"><div class="row"><span class="kicker">${builds[b]} &nbsp; / &nbsp; ${L} months</span><button class="small" onclick="go(2)">Edit goals ↗</button></div>
  <h2>${focuses[b]}</h2><div class="tabs switch"><button class="${tab?'':'selected'}" onclick="planPage(0)">Workout plan</button><button class="${tab?'selected':''}" onclick="planPage(1)">Nutrition goals</button></div>
- <b>${tab?diets[diet]+' · Sample day':gear[kit]+' · '+days+' days a week'}</b>
+ <b>${tab?nutritionLevels[plan.nutrition||0]+' nutrition · Sample day':gear[kit]+' · '+days+' days a week · '+(plan.duration||45)+' min'}</b>
+ <p class="timelineEstimate"><small>Estimated timeline to ${builds[b]}</small><strong>${L} months</strong></p>
+ ${renderNote?'<p class="small">'+renderNote+'</p>':''}
  <p class="small">${tab?habit:cue+' Try 6–8 comfortable reps or a short carry. Use open days for rest or easy movement.'}</p>
  ${tab?meals:week}
  <p class="small" style="margin-bottom:0">${tab?'Adjust portions to your needs. Check ingredients for allergies.':'This starter week is for adults. Adapt movements to your ability.'}</p></div>`
@@ -366,8 +585,8 @@ function draw(){
  $('info').textContent=month?'Target measurements and change from day one.':(VFScan.state.measures?'Scanned baseline from your front and side photos.':'Start with two photos and enter your measurements.')
  $('metrics').innerHTML=names.map((v,i)=>{let x=vals[i]+(vals[i+4]-vals[i])*month*3/plan.length,delta=toDisplayLength(x-vals[i]);return '<div class="row metric"><b>'+v+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(x)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>Profile</strong><span class="num">'+formatWeight(weightKg)+' <small>'+weightUnit()+'</small></span></div>'
 }
-function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;saveProfile();VFScan.reset();go(2)}
-document.onkeydown=e=>{if($('hero')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
+function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];saveProfile();VFScan.reset();go(2)}
+document.onkeydown=e=>{if($('goalLooks')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Scan','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M12 8.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M8.8 16.2c.5-1.8 1.8-2.7 3.2-2.7s2.7.9 3.2 2.7','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]],coachPath='M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4'
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
 const headset=icon('M3 17v-6a9 9 0 0 1 18 0v6M3 12h4v8H5q-2 0-2-3M21 12h-4v8h2q2 0 2-3')
@@ -501,7 +720,7 @@ async function renderPhoto(src){
  return canvas.toDataURL('image/jpeg',0.9)
 }
 async function requestRender(month, photo){
- const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month,build:plan.build,sex:scanSex,photo})})
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month,build:plan.build,sex:scanSex,photo,measures:currentMeasures()})})
  const text=await res.text()
  let data={}
  try{data=text?JSON.parse(text):{}}catch{}

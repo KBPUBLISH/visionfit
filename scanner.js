@@ -417,7 +417,8 @@
     for (const [key, level] of Object.entries(map)) {
       const widthCm = widthPx(front.calipers[level]) * fs;
       const depthCm = widthPx(side.calipers[level]) * ss;
-      measures[key] = {
+      const previous = state.measures && state.measures[key];
+      measures[key] = previous && previous.manual ? previous : {
         widthCm, depthCm,
         circCm: ellipseCircumference(widthCm, depthCm)
       };
@@ -487,12 +488,27 @@
     }
   }
 
+  function setCircumference(key, cm) {
+    if (!state.measures || !state.measures[key]) return;
+    const value = clamp(+cm || 0, 8, 250);
+    const current = state.measures[key];
+    const ratio = current.circCm ? value / current.circCm : 1;
+    current.circCm = value;
+    current.widthCm = Math.max(1, (current.widthCm || value / Math.PI) * ratio);
+    current.depthCm = Math.max(1, (current.depthCm || value / Math.PI) * ratio);
+    current.manual = true;
+    state.measures.bodyFat = rfmBodyFat(state.heightCm, state.measures.waist.circCm, state.sex);
+    state.measures.heightCm = state.heightCm;
+  }
+
   function setCaliper(viewName, id, patch) {
     const view = state.views[viewName];
     if (!view) return;
     const cal = view.calipers[id];
     if (!cal) return;
     Object.assign(cal, patch);
+    const key = id === 'shoulder' ? 'shoulders' : id;
+    if (state.measures && state.measures[key]) state.measures[key].manual = false;
     if (id === 'crown' || id === 'feet') {
       cal.y = clamp(cal.y, 0, view.height - 1);
       cal.x = clamp(cal.x, 0, view.width - 1);
@@ -525,7 +541,7 @@
   global.VFScan = {
     state, LEVELS, MEASURE_LABELS,
     ensureModels, analyzePair, computeMeasures, setCaliper,
-    measureList, formatCm, ellipseCircumference, rfmBodyFat,
+    measureList, formatCm, ellipseCircumference, rfmBodyFat, setCircumference,
     setHeight(cm) { state.heightCm = clamp(+cm || 168, 90, 230); computeMeasures(); },
     setSex(sex) { state.sex = sex === 'male' ? 'male' : 'female'; computeMeasures(); },
     setOverlay(on) { state.overlay = !!on; },
