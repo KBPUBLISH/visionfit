@@ -1,0 +1,41 @@
+/* Scanner + check-in styles that sit on Micheal's VisionFit tokens. */
+.shot.photoReady{padding:8px 0 10px}
+.shot .photoFrame{position:relative;width:96%;max-width:173px;margin:0 auto;background:#fff}
+.shot .photoFrame img,.scanStage img,.scanStage canvas{display:block;width:100%;height:auto}
+.shot .photoFrame img{max-height:280px;object-fit:contain;background:#fff}
+.scanBoard{display:grid;grid-template-columns:1fr;gap:12px}
+.scanStage{position:relative;background:#f7f7f4;border-radius:16px;overflow:hidden;touch-action:none;user-select:none}
+.scanStage small{display:block;padding:8px 8px 0;text-align:center}
+.scanStage .frame{position:relative;margin:4px auto 10px;width:min(100%,280px)}
+.scanStage canvas.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scanStage .dot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#19d3ea;border:2px solid #fff;box-shadow:0 0 0 1px #0aa,0 0 10px #19d3ea88;z-index:3;padding:0}
+.scanStage .dot.crown,.scanStage .dot.feet{background:var(--y);box-shadow:0 0 0 1px #b8a000,0 0 10px #ffda0088}
+.scanStage .guide{position:absolute;height:0;border-top:1px dashed #19d3ea99;pointer-events:none;z-index:2}
+.scanStage .tag{display:none}
+.scanTools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.scanTools button,.scanTools label{flex:1;min-width:120px;border-radius:10px;background:#f1f1ed;padding:10px 8px;font-size:12px;text-align:center}
+.scanTools button[aria-pressed=true]{background:var(--y)}
+.heightRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.heightRow select{display:block;width:100%;border-radius:10px;border:1px solid #ccc;background:white;color:black;font-size:19px;padding:12px;margin-top:5px}
+.measureGrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.measureGrid .metric{padding:12px 0}
+.measureGrid .num{font-size:26px}
+.bf{margin-top:8px}
+.checkins{background:#fff;padding:8px 8px 16px}
+.checkins .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:end}
+.checkins figure{margin:0;text-align:center}
+.checkins img{width:100%;height:168px;object-fit:contain;object-position:bottom;background:#fff}
+.checkins figcaption{font:italic 800 13px/1 Impact,Arial Narrow,sans-serif;letter-spacing:.4px;margin-top:6px}
+.checkins .meta,.checkins b{display:block;font:700 11px/1.3 Arial;letter-spacing:.3px;color:#444}
+.checkins b{margin-top:2px;color:#111}
+.checkins .weeks{margin:12px 8px 0;text-align:center;font:800 12px/1.3 Arial;letter-spacing:.6px}
+.checkins .fine{display:block;margin-top:4px;font:italic 12px Arial;color:#666;letter-spacing:0;text-transform:none}
+.deltaTable{width:100%;border-collapse:collapse;font-size:13px}
+.deltaTable th,.deltaTable td{padding:8px 0;border-bottom:1px solid #373737;text-align:right}
+.deltaTable th:first-child,.deltaTable td:first-child{text-align:left}
+.deltaTable strong{color:var(--y)}
+@media(max-width:760px){
+  .shot .photoFrame{max-width:140px}
+  .checkins img{height:142px}
+  .scanStage .dot{width:18px;height:18px;margin:-9px 0 0 -9px}
+}
