@@ -60,8 +60,10 @@
 .goalLookStatus{margin:12px 2px;color:#555;font-size:13px}
 .goalLooks .btn{margin-top:10px}
 .timelineEstimate{margin:16px 0 0;padding:14px;border-radius:16px;background:#111;color:#fff}
+.tuning .planTimeline{margin:0 0 10px}
+.tuning .planStart{margin:0 0 8px}
 .timelineEstimate small{display:block;color:var(--y);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
-.timelineEstimate strong{display:block;margin-top:4px;font:500 32px/1 Impact,'DIN Condensed',sans-serif}
+.timelineEstimate strong{display:block;margin-top:4px;color:#fff;font:500 32px/1 Impact,'DIN Condensed',sans-serif}
 .checkins{background:#fff;padding:8px 8px 16px}
 .checkins .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:end}
 .checkins figure{margin:0;text-align:center}

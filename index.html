@@ -57,6 +57,7 @@ function setUnits(next){
  units=next==='imperial'?'imperial':'metric'
  saveProfile()
  if(typeof page!=='undefined'&&page==='home'&&step<0)openScreen('home')
+ else if(document.body.classList.contains('tuning'))preferences()
  else if(step>=0)go(step)
  else if(typeof openScreen==='function')openScreen('home')
 }
@@ -453,7 +454,7 @@ function estimateTimeline(source=draft||plan){
  months*=({2:1.25,3:1.1,4:1,5:0.9}[source.days]||1)
  months*=({30:1.15,45:1,60:0.9}[source.duration]||1)
  months*=([1.25,1,0.85][source.nutrition]||1)
- months*=([0.9,1,1.15][source.experience]||1)
+ months*=([1.2,1,0.88][source.experience]||1)
  months=Math.max(3, Math.min(12, Math.ceil(months)))
  return Math.ceil(months/3)*3
 }
@@ -471,7 +472,7 @@ function choose(key,value){
  draft[key]=value
  draft.length=estimateTimeline(draft)
  document.querySelectorAll('[data-field="'+key+'"]').forEach(el=>el.setAttribute('aria-pressed',+el.dataset.value===value))
- if($('end'))$('end').textContent=draft.length+' months'
+ document.querySelectorAll('.timelineEstimate strong').forEach(el=>el.textContent=draft.length+' months')
  if($('summary'))$('summary').textContent='Estimated timeline · '+draft.length+' months'
 }
 function choices(key,title,list){
@@ -483,9 +484,10 @@ function goals(){
 function preferences(){
  document.body.className='tuning';window.scrollTo(0,0)
  const left=`<div class="panel pad">${unitToggle()}<p class="kicker">Starting measurements</p><p class="small">${VFScan.state.measures?'These come from your body scan and any exact values you typed.':'Scan first for your starting measurements. Sample values are used until then.'}</p>
- <div class="fields"><b>Waist</b><b>${formatLength(vals[0])} ${lengthUnit()}</b><b>Chest</b><b>${formatLength(vals[1])} ${lengthUnit()}</b><b>Height</b><b>${formatHeight(heightCm)}</b><b>Weight</b><b>${formatWeight(weightKg)} ${weightUnit()}</b></div>
- <p class="timelineEstimate"><small>Estimated timeline to ${builds[draft.build]}</small><strong id="end">${draft.length} months</strong></p></div>`
+ <div class="fields"><b>Waist</b><b>${formatLength(vals[0])} ${lengthUnit()}</b><b>Chest</b><b>${formatLength(vals[1])} ${lengthUnit()}</b><b>Height</b><b>${formatHeight(heightCm)}</b><b>Weight</b><b>${formatWeight(weightKg)} ${weightUnit()}</b></div></div>`
  const right=`<form id="edit" class="panel dark pad"><span class="kicker">02 &nbsp; / &nbsp; Your preferences</span><h2>Build your plan</h2>
+ <p class="timelineEstimate planTimeline"><small>Estimated timeline to ${builds[draft.build]}</small><strong id="end">${draft.length} months</strong></p>
+ <p class="small planStart">Starting point · Waist ${formatLength(vals[0])} ${lengthUnit()} · Height ${formatHeight(heightCm)} · Weight ${formatWeight(weightKg)} ${weightUnit()}</p>
  ${choices('days','Training days per week',[2,3,4,5].map(n=>[n,n]))}
  ${choices('duration','Workout duration',durations.map(n=>[n,n+' min']))}
  ${choices('nutrition','Nutrition consistency',nutritionLevels.map((v,i)=>[i,v]))}
