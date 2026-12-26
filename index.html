@@ -19,6 +19,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 <header><nav><button class="logo" onclick="jump(0)"><svg viewBox="0 0 54 36"><path d="M0 3H15L25 20 17 32ZM19 34L41 1H54L31 34Z"/></svg>VisionFit</button><div id="topTools"></div></nav></header>
 <dialog id="sheet"></dialog><main><div class="steps" id="steps"></div><section id="app"></section><footer class="row"><span class="sub" id="profileStatus">Profile saves on this device</span><button type="button" class="saveProfile" onclick="saveProfileNow()">Save profile</button><button type="button" class="reset" onclick="resetDemo()">Reset</button></footer></main>
 <script src="physiology.js"></script>
+<script src="accountability.js"></script>
 <script src="scanner.js"></script>
 <script>
 const $=id=>document.getElementById(id),names=['Waist','Chest','Upper arm','Thigh'],sample=[91,102,34,55,83,108,37,58],months=['Start','3 mo','6 mo','9 mo','12 mo'],positions=[145,393,641,893,1144,1397]
@@ -86,6 +87,7 @@ function profileSnapshot(){
  return {
   version:2,heightCm,weightKg,units,scanSex,vals:vals.slice(),custom,
   plan:{...plan},draft:draft?{...draft}:null,analyzedPlan,analysisNote,
+  workoutCalendar,planStartedOn,absorbedDays,keepOriginalOn,
   measures:VFScan.state.measures,overlay:VFScan.state.overlay,cutout:VFScan.state.cutout,
   views:{front:savedView('front'),side:savedView('side')},
   savedAt:Date.now()
@@ -103,6 +105,10 @@ function loadProfile(){
   if(saved.plan)plan={...plan,...saved.plan}
   if(saved.analyzedPlan&&saved.analyzedPlan.months)analyzedPlan=saved.analyzedPlan
   if(saved.analysisNote)analysisNote=saved.analysisNote
+  if(saved.workoutCalendar&&typeof saved.workoutCalendar==='object')workoutCalendar={...saved.workoutCalendar}
+  if(saved.planStartedOn)planStartedOn=saved.planStartedOn
+  if(saved.absorbedDays&&typeof saved.absorbedDays==='object')absorbedDays={...saved.absorbedDays}
+  if(saved.keepOriginalOn)keepOriginalOn=saved.keepOriginalOn
   custom=!!saved.custom
   return saved
  }catch(e){return null}
@@ -760,6 +766,7 @@ function commit(){
  if(plan.duration===30||plan.duration===45||plan.duration===60)workoutMins=plan.duration
  months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')
  month=0;phase=0;mode=0
+ if(!planStartedOn)planStartedOn=VFAccount.localDateKey(new Date())
  analyzedPlan=null
  analyzeJourney()
  saveProfile()
@@ -859,7 +866,7 @@ function draw(){
  const metricRows=[['Waist',stats.waist,startStats.waist],['Chest',stats.chest,startStats.chest],['Hips',stats.hips,startStats.hips]]
  $('metrics').innerHTML=metricRows.map(([label,now,was])=>{const delta=toDisplayLength(now-was);return '<div class="row metric"><b>'+label+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(now)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>'+(month?(weightDelta>0?'+':'')+formatWeight(weightDelta)+' '+weightUnit():'Start')+'</strong><span class="num">'+formatWeight(point.weightKg)+' <small>'+weightUnit()+'</small></span></div><div class="row metric"><b>BMI</b><strong>'+point.ratings.bmi.status+'</strong><span class="num">'+point.bmi.toFixed(1)+'</span></div>'+compositionPanel(month*3,true)
 }
-async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;analyzedPlan=null;analysisNote='';VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
+async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;analyzedPlan=null;analysisNote='';workoutCalendar={};planStartedOn=VFAccount.localDateKey(new Date());absorbedDays={};keepOriginalOn='';VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
 document.onkeydown=e=>{if($('goalLooks')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Scan','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M12 8.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M8.8 16.2c.5-1.8 1.8-2.7 3.2-2.7s2.7.9 3.2 2.7','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]],coachPath='M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4'
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
@@ -927,7 +934,95 @@ const workoutsByGoal={
  }
 }
 let workoutMins=30
-function workout(){return (workoutsByGoal[plan.build]||workoutsByGoal[1])[workoutMins]}
+let workoutCalendar={}, planStartedOn='', absorbedDays={}, keepOriginalOn=''
+function ensurePlanStart(){
+ if(!planStartedOn)planStartedOn=VFAccount.localDateKey(new Date())
+ return planStartedOn
+}
+function accountOptions(){
+ return {
+  daysPerWeek:plan.days||3,
+  planStartedOn:ensurePlanStart(),
+  planLength:plan.length||12,
+  duration:workoutMins||plan.duration||45,
+  build:plan.build||0,
+  absorbedDays,
+  keepOriginal:keepOriginalOn===VFAccount.localDateKey(new Date()),
+  calendar:workoutCalendar
+ }
+}
+function currentAccountability(){
+ return VFAccount.evaluate({
+  today:new Date(),
+  calendar:workoutCalendar,
+  analysis:currentAnalysis(),
+  workout:baseWorkout(),
+  ...accountOptions()
+ })
+}
+function baseWorkout(){return (workoutsByGoal[plan.build]||workoutsByGoal[1])[workoutMins]}
+function workout(){return currentAccountability().recommendation.workout||baseWorkout()}
+function futureSelfImage(){
+ return monthRenders[plan.length]||monthRenders[12]||goalLooks[plan.build]||null
+}
+function markTodayTrained(){
+ const key=VFAccount.localDateKey(new Date())
+ workoutCalendar={...workoutCalendar,[key]:'trained'}
+ saveProfile()
+}
+function openMissSheet(dateKey){
+ const today=new Date()
+ const todayKey=VFAccount.localDateKey(today)
+ const date=VFAccount.parseDateKey(dateKey)
+ if(!date)return
+ const status=VFAccount.resolveStatus(dateKey, workoutCalendar, {...accountOptions(), todayKey})
+ const volume=VFAccount.weekVolume(today, workoutCalendar, accountOptions())
+ const goal=VFAccount.projectGoal(today, {...accountOptions(), calendar:workoutCalendar})
+ const missed=status==='skipped'
+ const sheet=document.getElementById('missSheet')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'missSheet',className:'missSheet'}))
+ sheet.hidden=false
+ sheet.innerHTML=`<div class="missCard" role="dialog" aria-label="Day details">
+  <div class="row"><b>${VFAccount.formatDisplayDate(date)}</b><button type="button" class="disc" onclick="closeMissSheet()">×</button></div>
+  <p>${missed?'Missed training session':'Logged day'} · ${status}</p>
+  ${missed?`<div class="missImpact"><small>Timeline impact</small><b>Goal date shifted +${Math.max(2, goal.deltaDays)} days</b><span>Weekly volume ${volume.deltaMins} min vs plan</span></div>`:''}
+  <div class="missActions">
+   ${missed?`<button type="button" class="btn" onclick="absorbMiss('${dateKey}')">Absorb into Today</button><button type="button" class="btn secondary" onclick="keepOriginalPlan()">Keep Original Plan</button>`:''}
+   <button type="button" class="btn secondary" onclick="toggleDayLog('${dateKey}')">${status==='trained'?'Mark skipped':'Mark trained'}</button>
+  </div>
+ </div>`
+}
+function closeMissSheet(){
+ const sheet=document.getElementById('missSheet')
+ if(sheet)sheet.hidden=true
+}
+function absorbMiss(dateKey){
+ absorbedDays={...absorbedDays,[dateKey]:true}
+ keepOriginalOn=''
+ saveProfile()
+ closeMissSheet()
+ if(page==='home')openScreen('home')
+}
+function keepOriginalPlan(){
+ keepOriginalOn=VFAccount.localDateKey(new Date())
+ saveProfile()
+ closeMissSheet()
+ if(page==='home')openScreen('home')
+}
+function toggleDayLog(dateKey){
+ workoutCalendar=VFAccount.togglePastStatus(workoutCalendar, dateKey, VFAccount.localDateKey(new Date()))
+ if(workoutCalendar[dateKey]==='trained'){
+  const next={...absorbedDays}
+  delete next[dateKey]
+  absorbedDays=next
+ }
+ saveProfile()
+ closeMissSheet()
+ if(page==='home')openScreen('home')
+}
+function startTodayWorkout(){
+ if(complete){openScreen('train');return}
+ startWork()
+}
 function sessionBlocks(){return workout().blocks}
 function sessionSeconds(){return workout().mins*60}
 function blockStart(i){return sessionBlocks().slice(0,i).reduce((sum,b)=>sum+b.mins*60,0)}
@@ -1213,11 +1308,10 @@ function timelineCarousel(){
  </div>`
 }
 function home(){
- const streak=complete?7:6
- const ready=complete?'Done':started||seconds?'In session':'Ready'
- const startLabel=complete?'Review workout':started||seconds?'Resume workout':'Start workout'
- const startJs=complete?"openScreen('train')":'startWork()'
- const today=workout()
+ const account=currentAccountability()
+ const todayWorkout=account.recommendation.workout
+ const startLabel=complete?'Review workout':started||seconds?'Resume workout':"Start Today's Workout"
+ const poster=futureSelfImage()
  const m=homeMeasures()
  const food=sums()
  const targets=currentAnalysis().daily
@@ -1225,13 +1319,33 @@ function home(){
  const protein=Math.min(100,Math.round(food[1]/Math.max(1,targets.protein)*100))
  const weeks=plan.length*4
  const mile=Math.min(100,Math.round((Math.max(month,0)*3)/plan.length*100))
+ const weightLabel=account.weight.weightKg!=null?formatWeight(account.weight.weightKg)+' '+weightUnit():'—'
  return `<div class="feedShell"><div class="feed" id="homeFeed">
- <section class="snap snapWork"><div class="art sport0"></div><div class="snapPad">
-  <small>Tuesday &nbsp; / &nbsp; ${today.label}</small><h1>${today.headline}</h1>
-  <div class="snapStats"><div class="snapStat"><b>${streak}</b><span>Day streak</span></div><div class="snapStat"><b>${ready}</b><span>Readiness</span></div></div>
-  <button class="btn" onclick="${startJs}">${startLabel}<span>→</span></button>
+ <section class="snap snapHero">
+  ${poster?`<img class="heroPoster" alt="Future-self goal" src="${poster}">`:`<img class="heroPoster fallback" alt="Goal reference" src="samples/front.jpg">`}
+  <div class="heroScrimTop"></div>
+  <div class="heroScrimBottom"></div>
+  <div class="heroTop">
+   <div class="heroMeta"><small>${account.displayDate}</small><span class="goalChip${account.goal.behind?' behind':''}">${account.goal.chip}</span></div>
+   <div class="weekStrip" role="list">${account.week.map(day=>`<button type="button" role="listitem" class="dayPill ${day.status}${day.today?' today':''}${day.missed?' missed':''}" ${day.past||day.today||day.missed?`onclick="openMissSheet('${day.key}')"`:'disabled'} aria-label="${day.name} ${day.status}"><b>${day.label}</b><i>${day.status==='trained'?'✓':day.missed?'×':day.day}</i></button>`).join('')}</div>
+  </div>
+  ${poster?'':`<button type="button" class="scanPill" onclick="quickScan()">Upload Body Scan</button>`}
+  <div class="heroDock">
+   <div class="projectStrip">
+    <div><small>Projected goal</small><b>${VFAccount.formatGoalDate(account.goal.projectedDate)}${account.goal.deltaDays?' · +'+account.goal.deltaDays+'d':''}</b></div>
+    <div><small>Projected weight</small><b>${weightLabel}</b></div>
+    <div><small>Status</small><b class="${account.goal.behind?'behind':''}">${account.weight.status}</b></div>
+   </div>
+   <div class="todayCard">
+    <div class="todayHead"><small>Today’s recommended workout</small>${account.recommendation.adjusted?'<em class="adjustedTag">Adjusted</em>':''}</div>
+    <h1>${todayWorkout.headline}</h1>
+    <p>${todayWorkout.focus}</p>
+    ${account.recommendation.adjusted?`<p class="adjustNote">${escapeText(account.recommendation.workout.rationale)}</p>`:''}
+    <button class="btn" onclick="startTodayWorkout()">${startLabel}<span>→</span></button>
+   </div>
+  </div>
   <i class="feedHint">Swipe up</i>
- </div></section>
+ </section>
  <section class="snap snapBody"><div class="snapPad">
   <small>Body timeline</small><h2>12 months</h2>
   ${timelineCarousel()}
@@ -1257,7 +1371,7 @@ function home(){
   <div class="mile"><b>${builds[plan.build]} · ${plan.length} months</b><p>${focuses[plan.build]} · Week ${Math.min(weeks,Math.max(0,month)*12)} of ${weeks}</p><div class="meter"><i style="width:${mile}%"></i></div></div>
   <button class="btn" onclick="mode=0;go(4)">Open plan<span>→</span></button>
  </div></section>
- </div><div class="feedRail" role="navigation" aria-label="Home feed">${['Workout','Progress','Stats','Goals'].map((label,i)=>'<button type="button" aria-label="'+label+'" data-i="'+i+'"></button>').join('')}</div></div>`
+ </div><div class="feedRail" role="navigation" aria-label="Home feed">${['Today','Progress','Stats','Goals'].map((label,i)=>'<button type="button" aria-label="'+label+'" data-i="'+i+'"></button>').join('')}</div></div>`
 }
 function bindHomeFeed(){
  const feed=$('homeFeed'); if(!feed)return
@@ -1354,7 +1468,7 @@ function train(){
  const w=workout()
  const pills=[30,45,60].map(mins=>`<button type="button" aria-pressed="${workoutMins===mins}" onclick="chooseWorkout(${mins})">${mins===60?'1 hr':mins+' min'}</button>`).join('')
  const analysis=currentAnalysis()
- return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; ${w.blocks.length} blocks</small><h1>${w.headline}</h1></div></div><div class="inset">
+ return `<div class="feature short">${art(1)}<div class="headline"><small>${VFAccount.formatDisplayDate(new Date())} &nbsp; / &nbsp; ${w.blocks.length} blocks</small><h1>${w.headline}</h1></div></div><div class="inset">
  <div class="durationPick" role="tablist" aria-label="Workout duration">${pills}</div>
  <p class="small trainFocus">${builds[plan.build]} plan · ${w.focus}</p>
  <p class="small">${escapeText((analysis.notes&&analysis.notes.trainNote)||('Sessions match your '+builds[plan.build].toLowerCase()+' goal: '+(plan.build===0?'keep muscle while fat comes off.':plan.build===2?'build muscle with progressive strength work.':'recompose with strength and conditioning.')))}</p>
@@ -1383,6 +1497,7 @@ function pauseWork(){
 }
 function finish(){
  seconds=sessionSeconds();started=0;complete=true;block=sessionBlocks().length-1;hush();stopMusic();music.loop=false
+ markTodayTrained()
  sayCue('Workout complete. Nice work today.')
  if(['live','train','home','coach'].includes(page)&&step===-1)openScreen(page)
 }
@@ -1589,7 +1704,7 @@ function food(){
  const today=new Date().getDay()
  const rhythm=analysis.rhythm.week[(today+6)%7]
  const target=rhythm.kcal
- return `<div class="feature mealHero"><div class="headline"><small>Tuesday / Food diary</small><h1>Nutrition</h1></div></div><div class="inset">
+ return `<div class="feature mealHero"><div class="headline"><small>${VFAccount.formatDisplayDate(new Date())} / Food diary</small><h1>Nutrition</h1></div></div><div class="inset">
  ${journeySummaryCard()}
  <div class="row"><h2>${values[0].toLocaleString('en-US')} kcal</h2><b>${Math.abs(target-values[0])} ${values[0]>target?'over':'left'}</b></div>
  <p class="small">${rhythm.training?'Training day':'Recovery day'} target · ${target} kcal · P ${rhythm.protein} g · C ${rhythm.carbs} g · F ${rhythm.fat} g</p>
