@@ -13,10 +13,49 @@ body.suite.home footer{display:none}
 .snap h1{margin:0;font-size:min(16vw,64px);line-height:.94;color:#fff}
 .snap h2{margin:0;font-size:34px;color:#fff}
 .snap p{color:#cfcfc8;margin:0}
-.snapWork{background:#0c0c0b}
-.snapWork .art{position:absolute;inset:0;background:url(Sport.png) 0 0/201% 201% no-repeat}
-.snapWork:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0006 0%,transparent 28%,#000c 68%,#090909 100%)}
-.snapWork .snapPad{position:relative;z-index:1}
+.snapHero{background:#111;color:#fff}
+.heroPoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top}
+.heroPoster.fallback{object-position:center 12%;background:#eceae4}
+.heroScrimTop,.heroScrimBottom{position:absolute;left:0;right:0;pointer-events:none;z-index:1}
+.heroScrimTop{top:0;height:28%;background:linear-gradient(180deg,#000c 0%,#0006 55%,transparent 100%)}
+.heroScrimBottom{bottom:0;height:52%;background:linear-gradient(180deg,transparent 0%,#0008 42%,#090909 100%)}
+.heroTop,.heroDock,.scanPill{position:relative;z-index:2}
+.heroTop{padding:16px 16px 0}
+.heroMeta{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.heroMeta small{color:#fff;letter-spacing:.4px;text-transform:none;font:700 13px/1.2 Arial}
+.goalChip{padding:6px 10px;border-radius:99px;background:#ffffff22;border:1px solid #ffffff33;font:800 11px/1 Arial;letter-spacing:.3px;color:#fff;white-space:nowrap}
+.goalChip.behind{background:#f0b42933;border-color:#f0b429;color:#ffd789}
+.weekStrip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.dayPill{min-height:52px;border-radius:16px;background:#ffffff18;border:1px solid #ffffff22;color:#fff;display:grid;justify-items:center;align-content:center;gap:3px;padding:6px 0}
+.dayPill b{font:800 11px/1 Arial}
+.dayPill i{font:700 11px/1 Arial;font-style:normal;opacity:.85}
+.dayPill.trained{background:var(--y);color:#111;border-color:var(--y)}
+.dayPill.missed,.dayPill.skipped{background:#3a2418cc;border-color:#e39a62;color:#ffd2b0}
+.dayPill.today{box-shadow:0 0 0 2px #fff,0 0 0 4px #ffda00}
+.dayPill.rest,.dayPill.planned{background:#ffffff14}
+.dayPill:disabled{opacity:1}
+.scanPill{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:99px;background:#fff;color:#111;font-weight:800}
+.heroDock{position:absolute;left:14px;right:14px;bottom:28px;display:flex;flex-direction:column;gap:10px}
+.projectStrip{display:grid;grid-template-columns:1.2fr 1fr .9fr;gap:8px;padding:10px 12px;border-radius:16px;background:#00000088;border:1px solid #ffffff22;backdrop-filter:blur(10px)}
+.projectStrip small{display:block;color:#ddd;font-size:10px}
+.projectStrip b{display:block;margin-top:3px;font:700 13px/1.2 Arial;color:#fff;text-transform:none}
+.projectStrip b.behind{color:#ffd789}
+.todayCard{padding:14px 14px 12px;border-radius:22px;background:#111111e8;border:1px solid #ffffff22;box-shadow:0 16px 40px #0008}
+.todayHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.todayCard h1{margin:8px 0 6px;font-size:min(12vw,42px);transform:none}
+.todayCard p{color:#ddd;font-size:13px}
+.adjustNote{margin-top:6px;color:#ffd789!important}
+.adjustedTag{padding:4px 8px;border-radius:99px;background:#f0b429;color:#111;font:800 10px/1 Arial;letter-spacing:.4px;text-transform:uppercase}
+.todayCard .btn{margin-top:12px}
+.missSheet{position:fixed;inset:0;z-index:30;background:#0008;display:flex;align-items:flex-end;justify-content:center}
+.missSheet[hidden]{display:none}
+.missCard{width:min(100%,460px);padding:18px 18px calc(18px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#fff;color:#121212}
+.missCard p{margin:8px 0 12px}
+.missImpact{margin:0 0 12px;padding:12px;border-radius:14px;background:#fff6ea}
+.missImpact small{display:block;color:#8a4b00}
+.missImpact b,.missImpact span{display:block;margin-top:4px}
+.missActions{display:flex;flex-direction:column;gap:8px}
+.missActions .btn{height:48px}
 .snapStats{display:flex;gap:10px}
 .snapStat{flex:1;background:#ffffff14;border:1px solid #ffffff22;border-radius:16px;padding:12px 14px}
 .snapStat b{display:block;font:500 28px/1 Impact,'DIN Condensed',sans-serif;color:#fff}
