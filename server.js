@@ -2,6 +2,7 @@ const http = require('http')
 const fs = require('fs')
 const path = require('path')
 const { handleBodyRender } = require('./lib/body-render')
+const { handlePlanAnalysis } = require('./lib/plan-analysis')
 
 const ROOT = __dirname
 const PORT = Number(process.env.PORT) || 8080
@@ -51,6 +52,10 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   if (url.pathname === '/api/body-render') {
     await handleBodyRender(req, res)
+    return
+  }
+  if (url.pathname === '/api/plan-analysis') {
+    await handlePlanAnalysis(req, res)
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {

@@ -18,6 +18,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 <link rel="stylesheet" href="home-feed.css">
 <header><nav><button class="logo" onclick="jump(0)"><svg viewBox="0 0 54 36"><path d="M0 3H15L25 20 17 32ZM19 34L41 1H54L31 34Z"/></svg>VisionFit</button><div id="topTools"></div></nav></header>
 <dialog id="sheet"></dialog><main><div class="steps" id="steps"></div><section id="app"></section><footer class="row"><span class="sub" id="profileStatus">Profile saves on this device</span><button type="button" class="saveProfile" onclick="saveProfileNow()">Save profile</button><button type="button" class="reset" onclick="resetDemo()">Reset</button></footer></main>
+<script src="physiology.js"></script>
 <script src="scanner.js"></script>
 <script>
 const $=id=>document.getElementById(id),names=['Waist','Chest','Upper arm','Thigh'],sample=[91,102,34,55,83,108,37,58],months=['Start','3 mo','6 mo','9 mo','12 mo'],positions=[145,393,641,893,1144,1397]
@@ -84,7 +85,7 @@ function savedView(view){
 function profileSnapshot(){
  return {
   version:2,heightCm,weightKg,units,scanSex,vals:vals.slice(),custom,
-  plan:{...plan},draft:draft?{...draft}:null,
+  plan:{...plan},draft:draft?{...draft}:null,analyzedPlan,analysisNote,
   measures:VFScan.state.measures,overlay:VFScan.state.overlay,cutout:VFScan.state.cutout,
   views:{front:savedView('front'),side:savedView('side')},
   savedAt:Date.now()
@@ -100,6 +101,8 @@ function loadProfile(){
   if(saved.scanSex==='male'||saved.scanSex==='female')scanSex=saved.scanSex
   if(Array.isArray(saved.vals)&&saved.vals.length===sample.length)vals=saved.vals.map(Number)
   if(saved.plan)plan={...plan,...saved.plan}
+  if(saved.analyzedPlan&&saved.analyzedPlan.months)analyzedPlan=saved.analyzedPlan
+  if(saved.analysisNote)analysisNote=saved.analysisNote
   custom=!!saved.custom
   return saved
  }catch(e){return null}
@@ -517,12 +520,49 @@ function currentMeasures(){
  const m=homeMeasures().current
  return {chest:m.chest,waist:m.waist,hips:m.hips,shoulders:m.shoulders,bicep:m.bicep,forearm:m.forearm,wrist:m.wrist,thigh:m.thigh,heightCm,weightKg,bodyFat:m.bodyFat}
 }
+function analysisInput(source=plan){
+ const m=homeMeasures().current
+ return {
+  heightCm,weightKg,bodyFat:m.bodyFat,sex:scanSex,
+  build:source.build,length:source.length,days:source.days,duration:source.duration,
+  diet:source.diet,kit:source.kit,nutrition:source.nutrition,experience:source.experience,
+  waist:m.waist,chest:m.chest
+ }
+}
+function currentAnalysis(){
+ if(analyzedPlan&&analyzedPlan.months&&analyzedPlan.plan&&analyzedPlan.plan.build===plan.build&&analyzedPlan.plan.length===plan.length&&analyzedPlan.heightCm===heightCm&&analyzedPlan.sex===scanSex&&Math.abs((analyzedPlan.start&&analyzedPlan.start.weightKg||0)-weightKg)<0.05&&Math.abs((analyzedPlan.start&&analyzedPlan.start.bodyFat||0)-(homeMeasures().current.bodyFat||0))<0.15)return analyzedPlan
+ analyzedPlan=VFPhys.analyze(analysisInput())
+ analysisNote=analyzedPlan.journey.summary
+ return analyzedPlan
+}
+function refreshAnalysisViews(){
+ if(page==='home'&&step<0)openScreen('home')
+ else if(page==='train'||page==='food')openScreen(page)
+ else if(step===3)timeline()
+ else if(step===4)planPage()
+}
+async function analyzeJourney(){
+ analyzedPlan=VFPhys.analyze(analysisInput())
+ analysisNote=analyzedPlan.journey.summary
+ analysisBusy=true
+ saveProfile()
+ try{
+  const res=await fetch('/api/plan-analysis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(analysisInput())})
+  const data=await res.json().catch(()=>null)
+  if(res.ok&&data&&data.months){
+   analyzedPlan=data
+   analysisNote=(data.notes&&data.notes.journeySummary)||data.journey.summary
+   saveProfile()
+  }
+ }catch(e){}
+ analysisBusy=false
+ refreshAnalysisViews()
+}
 function goalMeasuresFor(build, start=currentMeasures()){
  const drop=build===0?8:build===1?5:3
  const chestGain=build===2?4:build===1?2:0.4
  const shoulderGain=build===2?3:build===1?1.5:0.2
  const armGain=build===2?2:build===1?1:0.2
- const goalFat=build===0?(scanSex==='male'?12:20):build===1?(scanSex==='male'?15:23):(scanSex==='male'?14:22)
  const goal={...start}
  if(start.waist)goal.waist=Math.max(60,+(start.waist-drop).toFixed(1))
  if(start.chest)goal.chest=+(start.chest+chestGain).toFixed(1)
@@ -531,7 +571,9 @@ function goalMeasuresFor(build, start=currentMeasures()){
  if(start.bicep)goal.bicep=+(start.bicep+armGain).toFixed(1)
  if(start.forearm)goal.forearm=+(start.forearm+armGain*0.4).toFixed(1)
  if(start.thigh)goal.thigh=+(start.thigh+(build===2?1.5:build===1?0.6:-0.4)).toFixed(1)
- if(start.bodyFat)goal.bodyFat=+(start.bodyFat>goalFat?goalFat:start.bodyFat).toFixed(1)
+ const projected=VFPhys.analyze({...analysisInput(),build})
+ goal.bodyFat=projected.goal.bodyFat
+ goal.weightKg=projected.goal.weightKg
  return goal
 }
 function renderPayload(month, build, photo, planLength=plan.length||12, previousMonth=0, startPhoto=null){
@@ -644,11 +686,19 @@ function checkinPanel(){
  const weeks=plan.length*4, mid=Math.round(weeks/2)
  const m=VFScan.state.measures
  const waist=m?m.waist.circCm:vals[0]
- const cards=[['Before','Week 0',waist,monthRenders[0]||checkinPhoto()],['Intermediate','Week '+mid,waist+(vals[4]-vals[0])/2,monthRenders[6]||checkinPhoto()],['Goal','Week '+weeks,vals[4],monthRenders[12]||goalLooks[plan.build]||checkinPhoto()]]
- return '<div class="panel checkins">'+unitToggle()+'<div class="row3">'+cards.map(([title,week,cm,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+formatLength(cm)+' '+lengthUnit()+' waist</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
+ const midMonth=Math.round(plan.length/2)
+ const midWaist=monthStats(midMonth).waist
+ const goalWaist=monthStats(plan.length).waist
+ const cards=[
+  ['Before','Week 0',waist,VFPhys.monthPoint(currentAnalysis(),0),monthRenders[0]||checkinPhoto()],
+  ['Intermediate','Week '+mid,midWaist,VFPhys.monthPoint(currentAnalysis(),midMonth),monthRenders[midMonth]||monthRenders[6]||checkinPhoto()],
+  ['Goal','Week '+weeks,goalWaist,VFPhys.monthPoint(currentAnalysis(),plan.length),monthRenders[plan.length]||monthRenders[12]||goalLooks[plan.build]||checkinPhoto()]
+ ]
+ return '<div class="panel checkins">'+unitToggle()+'<div class="row3">'+cards.map(([title,week,cm,point,src])=>'<figure><img alt="'+title+' check-in" src="'+src+'"><figcaption>'+title.toUpperCase()+'</figcaption><span class="meta">'+week+'</span><b>'+formatLength(cm)+' '+lengthUnit()+' waist</b><b>'+formatWeight(point.weightKg)+' '+weightUnit()+' · BMI '+point.bmi.toFixed(1)+'</b></figure>').join('')+'</div><button type="button" class="renderBtn" onclick="generateProgression()">'+(renderBusy?'Generating renders…':'Generate progression renders')+'</button><p class="weeks">CHECK-INS / WEEK 0 • WEEK '+mid+' • WEEK '+weeks+'<span class="fine">'+(renderNote||'Illustrative goals, not predicted results.')+'</span></p></div>'
 }
 const builds=['Lean','Athletic','Muscular'],focuses=['Endurance & strength','Strength & conditioning','Muscle & strength'],diets=['Flexible','Vegetarian','Plant-based'],gear=['Bodyweight','Dumbbells','Gym']
 let plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1},draft,phase=0,mode=0
+let analyzedPlan=null, analysisNote='', analysisBusy=false
 const durations=[30,45,60], nutritionLevels=['Occasional','Steady','Consistent'], experienceLevels=['Beginner','Intermediate','Advanced']
 function estimateTimeline(source=draft||plan){
  const waist=vals[0]
@@ -707,9 +757,11 @@ function preferences(){
 }
 function commit(){
  plan={...draft};applyGoalTargets();custom=true
- if(workouts[plan.duration])workoutMins=plan.duration
+ if(plan.duration===30||plan.duration===45||plan.duration===60)workoutMins=plan.duration
  months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')
  month=0;phase=0;mode=0
+ analyzedPlan=null
+ analyzeJourney()
  saveProfile()
 }
 async function generatePlanLooks(){
@@ -753,14 +805,16 @@ function planPage(tab=mode){
  const proteins=[['Chicken','Salmon','Greek yogurt'],['Chickpeas','Eggs','Greek yogurt'],['Chickpeas','Tofu','Soy yogurt']][diet]
  const foods=[proteins[2]+' with oats, berries and walnuts',proteins[0]+' with brown rice, greens and avocado', ['Apple and nut butter','Banana and whole-grain toast',proteins[2]+' with banana and seeds'][b],proteins[1]+' with roasted vegetables and quinoa']
  const habit=['Add a fruit or vegetable to each meal. Pack a snack for longer walks.','Plan a grain, protein and vegetables for lunch and dinner. Pack a snack on training days.','Choose a protein source at each meal. Keep a protein and grain snack ready for training days.'][b]
- const meals=foods.map((text,i)=>`<div class="day"><small>${['AM','Noon','PM','Eve'][i]}</small><div><b>${['Breakfast','Lunch','Snack','Dinner'][i]}</b><div class="sub">${text}</div></div></div>`).join('')
+ const analysis=currentAnalysis()
+ const meals=(tab?analysis.meals:[]).map(meal=>`<div class="day"><small>${meal.slot}</small><div><b>${meal.kcal} kcal · ${meal.text}</b><div class="sub">${meal.protein} g protein · daily average ${analysis.daily.kcal} kcal</div></div>`).join('')
  const left=`<div class="panel pad"><div class="row"><span class="kicker">${builds[b]} &nbsp; / &nbsp; ${L} months</span><button class="small" onclick="go(2)">Edit goals ↗</button></div>
  <h2>${focuses[b]}</h2><div class="tabs switch"><button class="${tab?'':'selected'}" onclick="planPage(0)">Workout plan</button><button class="${tab?'selected':''}" onclick="planPage(1)">Nutrition goals</button></div>
- <b>${tab?nutritionLevels[plan.nutrition||0]+' nutrition · Sample day':gear[kit]+' · '+days+' days a week · '+(plan.duration||45)+' min'}</b>
+ ${journeySummaryCard()}
+ <b>${tab?nutritionLevels[plan.nutrition||0]+' nutrition · Analyzed day':gear[kit]+' · '+days+' days a week · '+(plan.duration||45)+' min'}</b>
  <p class="timelineEstimate"><small>Estimated timeline to ${builds[b]}</small><strong>${L} months</strong></p>
  ${renderNote?'<p class="small">'+renderNote+'</p>':''}
  <p class="small">${tab?habit:cue+' Try 6–8 comfortable reps or a short carry. Use open days for rest or easy movement.'}</p>
- ${tab?meals:week}
+ ${tab?('<p class="small">Training days '+analysis.rhythm.train.kcal+' kcal · Recovery days '+analysis.rhythm.rest.kcal+' kcal · Protein '+analysis.daily.protein+' g</p>'+meals):week}
  <p class="small" style="margin-bottom:0">${tab?'Adjust portions to your needs. Check ingredients for allergies.':'This starter week is for adults. Adapt movements to your ability.'}</p></div>`
  const right=`<div class="panel dark pad"><div class="row"><div><span class="kicker">Quarter ${phase+1} of ${L/3}</span><h2>Months ${phase*3+1}–${phase*3+3}</h2><p>${stage}</p></div><div class="mini">${model(b,Math.round((phase+1)*12/L))}</div></div>
  ${L>3?'<div class="choices">'+Array.from({length:L/3},(_,i)=>'<button aria-pressed="'+(phase===i)+'" onclick="phase='+i+';planPage()">Q'+(i+1)+'</button>').join('')+'</div>':''}
@@ -797,35 +851,83 @@ function draw(){
  $('status').textContent=month?'Illustrative 2D goal  ·  Swipe or use the arrows':photos[0]?'Your front photo':'Sample baseline  ·  Swipe or use the arrows'
  $('label').textContent=(custom?'Your':'Sample')+(month?' targets  /  Month '+month*3:' baseline')
  $('info').textContent=month?'Target measurements and change from day one.':(VFScan.state.measures?'Scanned baseline from your front and side photos.':'Start with two photos and enter your measurements.')
- $('metrics').innerHTML=names.map((v,i)=>{let x=vals[i]+(vals[i+4]-vals[i])*month*3/plan.length,delta=toDisplayLength(x-vals[i]);return '<div class="row metric"><b>'+v+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(x)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>Profile</strong><span class="num">'+formatWeight(weightKg)+' <small>'+weightUnit()+'</small></span></div>'
+ const point=VFPhys.monthPoint(currentAnalysis(), month*3)
+ const startPoint=VFPhys.monthPoint(currentAnalysis(), 0)
+ const weightDelta=point.weightKg-startPoint.weightKg
+ const stats=monthStats(month*3)
+ const startStats=monthStats(0)
+ const metricRows=[['Waist',stats.waist,startStats.waist],['Chest',stats.chest,startStats.chest],['Hips',stats.hips,startStats.hips]]
+ $('metrics').innerHTML=metricRows.map(([label,now,was])=>{const delta=toDisplayLength(now-was);return '<div class="row metric"><b>'+label+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(now)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>'+(month?(weightDelta>0?'+':'')+formatWeight(weightDelta)+' '+weightUnit():'Start')+'</strong><span class="num">'+formatWeight(point.weightKg)+' <small>'+weightUnit()+'</small></span></div><div class="row metric"><b>BMI</b><strong>'+point.ratings.bmi.status+'</strong><span class="num">'+point.bmi.toFixed(1)+'</span></div>'+compositionPanel(month*3,true)
 }
-async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
+async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;analyzedPlan=null;analysisNote='';VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
 document.onkeydown=e=>{if($('goalLooks')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Scan','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M12 8.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M8.8 16.2c.5-1.8 1.8-2.7 3.2-2.7s2.7.9 3.2 2.7','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]],coachPath='M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4'
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
 const headset=icon('M3 17v-6a9 9 0 0 1 18 0v6M3 12h4v8H5q-2 0-2-3M21 12h-4v8h2q2 0 2-3')
-const workouts={
- 30:{mins:30,label:'30 min',title:'Upper body + cardio',headline:'Upper body<br>+ cardio',focus:'Shoulders, chest, and a short treadmill finish.',blocks:[
-  {area:'Shoulders',move:'Dumbbell press',mins:10,cue:0},
-  {area:'Chest',move:'Bench press',mins:10,cue:1},
-  {area:'Cardio',move:'Treadmill run',mins:10,cue:2}
- ]},
- 45:{mins:45,label:'45 min',title:'Full body strength',headline:'Full body<br>strength',focus:'Push, pull, legs, and a conditioning finish.',blocks:[
-  {area:'Push',move:'Dumbbell press',mins:12,cue:0},
-  {area:'Pull',move:'One-arm row',mins:12,cue:1},
-  {area:'Legs',move:'Goblet squat',mins:11,cue:1},
-  {area:'Conditioning',move:'Bike intervals',mins:10,cue:2}
- ]},
- 60:{mins:60,label:'1 hr',title:'Strength and engine',headline:'Strength<br>+ engine',focus:'Upper body, lower body, core, and a longer cardio finish.',blocks:[
-  {area:'Shoulders',move:'Dumbbell press',mins:12,cue:0},
-  {area:'Chest',move:'Bench press',mins:12,cue:1},
-  {area:'Back',move:'Cable row',mins:12,cue:1},
-  {area:'Legs',move:'Split squat',mins:12,cue:0},
-  {area:'Cardio',move:'Treadmill run',mins:12,cue:2}
- ]}
+const workoutsByGoal={
+ 0:{
+  30:{mins:30,label:'30 min',title:'Lean circuit',headline:'Lean<br>circuit',focus:'Full-body density to keep muscle while fat comes down.',blocks:[
+   {area:'Circuit',move:'Goblet squat to press',mins:10,cue:0},
+   {area:'Core',move:'Dead bug',mins:8,cue:1},
+   {area:'Cardio',move:'Brisk incline walk',mins:12,cue:2}
+  ]},
+  45:{mins:45,label:'45 min',title:'Lean strength',headline:'Lean<br>strength',focus:'Preserve lean mass with full-body strength, then conditioning.',blocks:[
+   {area:'Legs',move:'Reverse lunge',mins:12,cue:0},
+   {area:'Push',move:'Push-up or press',mins:10,cue:1},
+   {area:'Pull',move:'One-arm row',mins:10,cue:1},
+   {area:'Conditioning',move:'Bike intervals',mins:13,cue:2}
+  ]},
+  60:{mins:60,label:'1 hr',title:'Lean engine',headline:'Lean<br>engine',focus:'Strength first, then a longer easy-to-moderate cardio finish.',blocks:[
+   {area:'Legs',move:'Goblet squat',mins:12,cue:0},
+   {area:'Push',move:'Dumbbell press',mins:12,cue:1},
+   {area:'Pull',move:'Cable row',mins:12,cue:1},
+   {area:'Core',move:'Suitcase carry',mins:8,cue:0},
+   {area:'Cardio',move:'Steady treadmill',mins:16,cue:2}
+  ]}
+ },
+ 1:{
+  30:{mins:30,label:'30 min',title:'Athletic power',headline:'Athletic<br>power',focus:'Compound strength plus a short conditioning finish.',blocks:[
+   {area:'Power',move:'Dumbbell press',mins:10,cue:0},
+   {area:'Hinge',move:'Romanian deadlift',mins:10,cue:1},
+   {area:'Cardio',move:'Treadmill run',mins:10,cue:2}
+  ]},
+  45:{mins:45,label:'45 min',title:'Full body strength',headline:'Full body<br>strength',focus:'Push, pull, legs, and a conditioning finish.',blocks:[
+   {area:'Push',move:'Dumbbell press',mins:12,cue:0},
+   {area:'Pull',move:'One-arm row',mins:12,cue:1},
+   {area:'Legs',move:'Goblet squat',mins:11,cue:1},
+   {area:'Conditioning',move:'Bike intervals',mins:10,cue:2}
+  ]},
+  60:{mins:60,label:'1 hr',title:'Strength and engine',headline:'Strength<br>+ engine',focus:'Upper body, lower body, core, and a longer cardio finish.',blocks:[
+   {area:'Shoulders',move:'Dumbbell press',mins:12,cue:0},
+   {area:'Chest',move:'Bench press',mins:12,cue:1},
+   {area:'Back',move:'Cable row',mins:12,cue:1},
+   {area:'Legs',move:'Split squat',mins:12,cue:0},
+   {area:'Cardio',move:'Treadmill run',mins:12,cue:2}
+  ]}
+ },
+ 2:{
+  30:{mins:30,label:'30 min',title:'Hypertrophy upper',headline:'Muscle<br>upper',focus:'Progressive upper-body volume for muscle gain.',blocks:[
+   {area:'Chest',move:'Bench press',mins:12,cue:0},
+   {area:'Back',move:'Cable row',mins:10,cue:1},
+   {area:'Arms',move:'Curl and press-out',mins:8,cue:1}
+  ]},
+  45:{mins:45,label:'45 min',title:'Hypertrophy full body',headline:'Muscle<br>builder',focus:'Heavier compounds and extra arm and shoulder volume.',blocks:[
+   {area:'Legs',move:'Leg press or squat',mins:12,cue:0},
+   {area:'Push',move:'Chest press',mins:12,cue:1},
+   {area:'Pull',move:'Lat pulldown',mins:11,cue:1},
+   {area:'Shoulders',move:'Shoulder press',mins:10,cue:0}
+  ]},
+  60:{mins:60,label:'1 hr',title:'Hypertrophy split',headline:'Muscle<br>split',focus:'Upper, lower, and accessory work with short rests.',blocks:[
+   {area:'Chest',move:'Bench press',mins:12,cue:0},
+   {area:'Back',move:'Cable row',mins:12,cue:1},
+   {area:'Legs',move:'Split squat',mins:12,cue:0},
+   {area:'Hinge',move:'Hip thrust',mins:12,cue:1},
+   {area:'Arms',move:'Curl and press-out',mins:12,cue:0}
+  ]}
+ }
 }
 let workoutMins=30
-function workout(){return workouts[workoutMins]}
+function workout(){return (workoutsByGoal[plan.build]||workoutsByGoal[1])[workoutMins]}
 function sessionBlocks(){return workout().blocks}
 function sessionSeconds(){return workout().mins*60}
 function blockStart(i){return sessionBlocks().slice(0,i).reduce((sum,b)=>sum+b.mins*60,0)}
@@ -1002,25 +1104,78 @@ async function generateProgression(){
  else if(page==='home')openScreen('home')
 }
 function monthStats(i){
- const m=homeMeasures(), t=i/12
- const start=m.current
- const goal={
-  waist:vals[4], chest:vals[5], bicep:vals[6], thigh:vals[7],
-  hips:start.hips+(vals[4]-vals[0]),
-  shoulders:start.shoulders+(vals[5]-vals[1]),
-  forearm:start.forearm+(vals[6]-vals[2]),
-  wrist:start.wrist+(vals[6]-vals[2])*0.4,
-  bodyFat:VFScan.rfmBodyFat(heightCm,vals[4],scanSex)
- }
+ const start=homeMeasures().current
+ const t=Math.min(1,i/(plan.length||12))
+ const goal=goalMeasuresFor(plan.build,{...start,heightCm,weightKg,bodyFat:start.bodyFat})
  const mix=(a,b)=>+(a+(b-a)*t).toFixed(1)
+ const point=VFPhys.monthPoint(currentAnalysis(), i)
+ const startPoint=VFPhys.monthPoint(currentAnalysis(), 0)
  return {
   waist:mix(start.waist,goal.waist),
   chest:mix(start.chest,goal.chest),
   hips:mix(start.hips,goal.hips),
-  bodyFat:mix(start.bodyFat,goal.bodyFat),
+  bodyFat:point.bodyFat,
+  weightKg:point.weightKg,
+  bmi:point.bmi,
   waistDelta:+(mix(start.waist,goal.waist)-start.waist).toFixed(1),
-  fatDelta:+(mix(start.bodyFat,goal.bodyFat)-start.bodyFat).toFixed(1)
+  fatDelta:+(point.bodyFat-startPoint.bodyFat).toFixed(1),
+  weightDelta:+(point.weightKg-startPoint.weightKg).toFixed(1)
  }
+}
+function rangeBar(rating){
+ if(!rating||rating.marker==null)return ''
+ const stdLeft=rating.standardStart
+ const stdWidth=Math.max(4, rating.standardEnd-rating.standardStart)
+ return '<div class="rangeBar" aria-hidden="true"><i class="std" style="left:'+stdLeft+'%;width:'+stdWidth+'%"></i><b style="left:'+rating.marker+'%"></b></div>'
+}
+function compositionRow(label, value, unit, rating){
+ const badge=rating&&rating.status?'<em class="badge '+rating.status.replace(/\s+/g,'').toLowerCase()+'">'+rating.status+'</em>':''
+ return '<div class="compRow"><div class="compHead"><small>'+label+'</small>'+badge+'</div><div class="compVal"><b>'+value+'</b>'+(unit?'<small>'+unit+'</small>':'')+'</div>'+rangeBar(rating)+'</div>'
+}
+function compositionPanel(monthIndex, compact){
+ const analysis=currentAnalysis()
+ const point=VFPhys.monthPoint(analysis, monthIndex)
+ if(!point)return ''
+ const ratings=point.ratings
+ const rows=[
+  compositionRow('Weight', formatWeight(point.weightKg), weightUnit(), ratings.weight),
+  compositionRow('BMI', point.bmi.toFixed(1), '', ratings.bmi),
+  compositionRow('Body fat', VFScan.formatCm(point.bodyFat), '%', ratings.bodyFat),
+  compositionRow('Body fat mass', formatWeight(point.fatMassKg), weightUnit(), ratings.fatMass),
+  compositionRow('Lean mass', formatWeight(point.leanMassKg), weightUnit(), ratings.leanMass),
+  compositionRow('Lean mass', VFScan.formatCm(point.leanPct), '%', ratings.leanPct),
+  compositionRow('Skeletal muscle', formatWeight(point.skeletalMuscleKg), weightUnit()+' · '+VFScan.formatCm(point.skeletalPct)+'%', ratings.skeletal),
+  compositionRow('BMR', String(point.bmr), 'kcal', ratings.bmr)
+ ].join('')
+ return '<div class="compPanel'+(compact?' compact':'')+'" id="'+(compact?'timelineComp':'compPanel')+'"><div class="compTitle"><small>Body composition fundamentals</small><b>'+monthLabel(monthIndex)+'</b></div>'+rows+'<p class="compNote">Standard ranges use height, sex, and widely used BMI / body-fat bands. Illustrative, not a medical reading.</p></div>'
+}
+function journeySummaryText(){
+ const analysis=currentAnalysis()
+ const j=analysis.journey
+ const amount=n=>formatWeight(Math.abs(n))+' '+weightUnit()
+ const weightPhrase=j.weightDelta<-0.2?'lose about '+amount(j.weightDelta):j.weightDelta>0.2?'gain about '+amount(j.weightDelta):'hold weight nearly steady'
+ const note=analysis.notes&&analysis.notes.journeySummary?analysis.notes.journeySummary+' ':''
+ return note+'From this baseline, the plan aims to '+weightPhrase+' while dropping about '+amount(Math.min(0,j.fatDelta))+' of fat and adding about '+amount(Math.max(0,j.leanDelta))+' of lean mass. BMI moves from '+analysis.start.bmi.toFixed(1)+' to '+analysis.goal.bmi.toFixed(1)+'.'
+}
+function journeySummaryCard(){
+ const analysis=currentAnalysis()
+ const j=analysis.journey
+ const sign=n=>(n>0?'+':'')+n.toFixed(1)
+ return '<div class="journeyCard"><small>Realistic journey</small><b>'+j.title+'</b><p>'+escapeText(journeySummaryText())+'</p><div class="journeyStats"><span>Weight <b>'+sign(toDisplayWeight(j.weightDelta))+' '+weightUnit()+'</b></span><span>Fat <b>'+sign(toDisplayWeight(j.fatDelta))+' '+weightUnit()+'</b></span><span>Lean <b>'+sign(toDisplayWeight(j.leanDelta))+' '+weightUnit()+'</b></span><span>BMI <b>'+sign(j.bmiDelta)+'</b></span></div></div>'
+}
+function milestoneMeasures(i){
+ const start=homeMeasures().current
+ const t=Math.min(1,i/(plan.length||12))
+ const goal=goalMeasuresFor(plan.build,{...start,heightCm,weightKg,bodyFat:start.bodyFat})
+ const mix=(a,b)=>+(a+(b-a)*t).toFixed(1)
+ const out={...start}
+ ;['chest','waist','hips','shoulders','bicep','forearm','wrist','thigh'].forEach(key=>{
+  if(start[key]!=null&&goal[key]!=null)out[key]=mix(start[key],goal[key])
+ })
+ const point=VFPhys.monthPoint(currentAnalysis(), i)
+ out.bodyFat=point.bodyFat
+ out.weightKg=point.weightKg
+ return out
 }
 function loadMonthPhoto(input,i){
  const file=input.files&&input.files[0]; if(!file)return
@@ -1044,7 +1199,7 @@ function timelineCarousel(){
    <div class="monthCopy">
     <b class="monthName">${monthLabel(i)}</b>
     <span class="monthMeta">${monthDate(i)} · ${i===0?'Baseline':i===12?'Goal milestone':'Milestone'}</span>
-    <div class="monthNums"><span>Waist <b>${formatLength(s.waist)}</b> ${lengthUnit()} <em>${i?(s.waistDelta>0?'+':'')+formatLength(s.waistDelta):'Start'}</em></span><span>Chest <b>${formatLength(s.chest)}</b> ${lengthUnit()}</span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
+    <div class="monthNums"><span>Weight <b>${formatWeight(s.weightKg)}</b> ${weightUnit()} <em>${i?(s.weightDelta>0?'+':'')+formatWeight(s.weightDelta):'Start'}</em></span><span>BMI <b>${s.bmi.toFixed(1)}</b></span><span>Waist <b>${formatLength(s.waist)}</b> ${lengthUnit()} <em>${i?(s.waistDelta>0?'+':'')+formatLength(s.waistDelta):'Start'}</em></span><span>Body fat <b>${VFScan.formatCm(s.bodyFat)}</b>% <em>${i?fatDelta:'Start'}</em></span></div>
     <div class="monthActions"><label class="monthUpload">${monthPhotos[i]?'Replace photo':'Add scan photo'}<input type="file" accept="image/*" onchange="loadMonthPhoto(this,${i})"></label>${i?'<button type="button" class="monthRender" onclick="generateMonth('+i+')">'+(monthRenders[i]?'Regenerate':'Generate milestone')+'</button>':''}</div>
    </div>
   </article>`
@@ -1065,8 +1220,9 @@ function home(){
  const today=workout()
  const m=homeMeasures()
  const food=sums()
- const kcal=Math.min(100,Math.round(food[0]/20))
- const protein=Math.min(100,Math.round(food[1]/1.2))
+ const targets=currentAnalysis().daily
+ const kcal=Math.min(100,Math.round(food[0]/Math.max(1,targets.kcal)*100))
+ const protein=Math.min(100,Math.round(food[1]/Math.max(1,targets.protein)*100))
  const weeks=plan.length*4
  const mile=Math.min(100,Math.round((Math.max(month,0)*3)/plan.length*100))
  return `<div class="feedShell"><div class="feed" id="homeFeed">
@@ -1083,12 +1239,13 @@ function home(){
   <i class="feedHint">Swipe up</i>
  </div></section>
  <section class="snap snapMeasure"><div class="snapPad">
-  <small>${m.scanned?'Scanned today':'Sample baseline'}</small><h2>Measurements</h2>
-  <p>${m.previous?'Week-over-week change from your last saved scan.':'Scan again next week to unlock week-over-week deltas.'}</p>
+  <small>${homeMonth?monthLabel(homeMonth): (m.scanned?'Scanned today':'Sample baseline')}</small><h2>Body stats</h2>
+  <p>Scrub the timeline to see weight, BMI, and body composition at each milestone.</p>
   ${unitToggle()}
-  <div class="measureHome">${m.keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+formatLength(m.current[key])+'</b><small class="unit">'+lengthUnit()+'</small>'+(m.previous?'<em>'+deltaLabel(toDisplayLength(m.current[key]),toDisplayLength(m.previous[key]))+'</em>':'')+'</div>').join('')}<div><small>Height</small><b>${isImperial()?formatHeight(heightCm):VFScan.formatCm(heightCm)}</b><small class="unit">${isImperial()?'':'cm'}</small></div><div><small>Weight</small><b>${formatWeight(weightKg)}</b><small class="unit">${weightUnit()}</small></div></div>
-  <p class="fatLine">Body fat estimate · ${VFScan.formatCm(m.current.bodyFat)}%${m.scanned?'':' · sample'}</p>
-  <i class="feedHint">Swipe up</i>
+  <div class="monthPills" id="compPills">${[0,3,6,9,12].map(i=>'<button type="button" data-month="'+i+'" aria-pressed="'+(i===homeMonth)+'" onclick="setHomeMonth('+i+')">'+(i===0?'Start':i===12?'Goal':i+' mo')+'</button>').join('')}</div>
+  ${compositionPanel(homeMonth)}
+  <div class="measureHome" id="measureHome">${m.keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+formatLength(milestoneMeasures(homeMonth)[key])+'</b><small class="unit">'+lengthUnit()+'</small></div>').join('')}<div><small>Height</small><b>${isImperial()?formatHeight(heightCm):VFScan.formatCm(heightCm)}</b><small class="unit">${isImperial()?'':'cm'}</small></div><div><small>Weight</small><b>${formatWeight(milestoneMeasures(homeMonth).weightKg)}</b><small class="unit">${weightUnit()}</small></div></div>
+  <p class="fatLine">Body fat estimate · ${VFScan.formatCm(milestoneMeasures(homeMonth).bodyFat)}% · ${homeMonth?monthLabel(homeMonth):'baseline'}${m.scanned?'':' · sample'}</p>
  </div></section>
  <section class="snap snapFood"><div class="snapPad">
   <small>Nutrition &amp; goals</small><h2>Today</h2>
@@ -1096,6 +1253,7 @@ function home(){
    <button class="ring" style="--p:${kcal}" onclick="openScreen('food')"><span><b>${food[0].toLocaleString('en-US')}</b><small>kcal</small></span></button>
    <button class="ring" style="--p:${protein}" onclick="openScreen('food')"><span><b>${food[1]} g</b><small>protein</small></span></button>
   </div>
+  ${journeySummaryCard()}
   <div class="mile"><b>${builds[plan.build]} · ${plan.length} months</b><p>${focuses[plan.build]} · Week ${Math.min(weeks,Math.max(0,month)*12)} of ${weeks}</p><div class="meter"><i style="width:${mile}%"></i></div></div>
   <button class="btn" onclick="mode=0;go(4)">Open plan<span>→</span></button>
  </div></section>
@@ -1119,6 +1277,31 @@ function bindHomeFeed(){
  })
  bindMonthCarousel()
 }
+function setHomeMonth(i){
+ homeMonth=Math.max(0,Math.min(12,i))
+ const track=$('monthTrack'), slides=track?[...track.querySelectorAll('.monthSlide')]:[]
+ if(track&&slides[homeMonth]){
+  const left=slides[homeMonth].getBoundingClientRect().left-track.getBoundingClientRect().left+track.scrollLeft
+  track.scrollTo({left,behavior:'instant'})
+ }
+ document.querySelectorAll('#monthPills button').forEach((btn,j)=>btn.setAttribute('aria-pressed',j===homeMonth))
+ document.querySelectorAll('#compPills button').forEach(btn=>btn.setAttribute('aria-pressed',+btn.dataset.month===homeMonth))
+ refreshHomeComposition()
+}
+function refreshHomeComposition(){
+ const panel=$('compPanel')
+ if(panel)panel.outerHTML=compositionPanel(homeMonth)
+ const measures=milestoneMeasures(homeMonth)
+ const fat=document.querySelector('.snapMeasure .fatLine')
+ if(fat)fat.textContent='Body fat estimate · '+VFScan.formatCm(measures.bodyFat)+'% · '+(homeMonth?monthLabel(homeMonth):'baseline')
+ const grid=$('measureHome')
+ if(grid){
+  const keys=homeMeasures().keys
+  grid.innerHTML=keys.map(([label,key])=>'<div><small>'+label+'</small><b>'+formatLength(measures[key])+'</b><small class="unit">'+lengthUnit()+'</small></div>').join('')+'<div><small>Height</small><b>'+(isImperial()?formatHeight(heightCm):VFScan.formatCm(heightCm))+'</b><small class="unit">'+(isImperial()?'':'cm')+'</small></div><div><small>Weight</small><b>'+formatWeight(measures.weightKg)+'</b><small class="unit">'+weightUnit()+'</small></div>'
+ }
+ const kicker=document.querySelector('.snapMeasure .snapPad > small')
+ if(kicker)kicker.textContent=homeMonth?monthLabel(homeMonth):(homeMeasures().scanned?'Scanned today':'Sample baseline')
+}
 function bindMonthCarousel(){
  const track=$('monthTrack'), pills=$('monthPills'); if(!track||!pills)return
  const slides=[...track.querySelectorAll('.monthSlide')]
@@ -1126,6 +1309,7 @@ function bindMonthCarousel(){
  const show=i=>{
   homeMonth=Math.max(0,Math.min(12,i))
   buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',j===homeMonth))
+  refreshHomeComposition()
   const active=buttons[homeMonth]
   if(active){
    const left=active.offsetLeft-(pills.clientWidth-active.offsetWidth)/2
@@ -1160,7 +1344,7 @@ function bindMonthCarousel(){
 }
 function coachRow(){return `<div class="line"><button class="voice" onclick="openScreen('coach')">${icon(coachPath)} AI Coach</button><button role="switch" aria-label="AI Coach" aria-checked="${coach}" onclick="toggleCoach()" class="toggle"></button></div>`}
 function chooseWorkout(mins){
- if(!workouts[mins]||workoutMins===mins)return
+ if(![30,45,60].includes(mins)||workoutMins===mins)return
  workoutMins=mins
  if(started||seconds||complete){started=0;seconds=0;complete=false;block=0;tip=0;hush();stopMusic();if(!trackURL)offset=0}
  if(!trackURL)trackName='Pulse · '+workout().label
@@ -1168,10 +1352,12 @@ function chooseWorkout(mins){
 }
 function train(){
  const w=workout()
- const pills=[30,45,60].map(mins=>`<button type="button" aria-pressed="${workoutMins===mins}" onclick="chooseWorkout(${mins})">${workouts[mins].label}</button>`).join('')
+ const pills=[30,45,60].map(mins=>`<button type="button" aria-pressed="${workoutMins===mins}" onclick="chooseWorkout(${mins})">${mins===60?'1 hr':mins+' min'}</button>`).join('')
+ const analysis=currentAnalysis()
  return `<div class="feature short">${art(1)}<div class="headline"><small>Tuesday &nbsp; / &nbsp; ${w.blocks.length} blocks</small><h1>${w.headline}</h1></div></div><div class="inset">
  <div class="durationPick" role="tablist" aria-label="Workout duration">${pills}</div>
- <p class="small trainFocus">${w.focus}</p>
+ <p class="small trainFocus">${builds[plan.build]} plan · ${w.focus}</p>
+ <p class="small">${escapeText((analysis.notes&&analysis.notes.trainNote)||('Sessions match your '+builds[plan.build].toLowerCase()+' goal: '+(plan.build===0?'keep muscle while fat comes off.':plan.build===2?'build muscle with progressive strength work.':'recompose with strength and conditioning.')))}</p>
  ${w.blocks.map((b,i)=>`<button class="line block" onclick="jumpBlock(${i})">${art((i%3)+1)}<span><b>${b.area}</b><em>${b.move}</em></span><small>${complete||i<block?'✓':b.mins+' min'}</small></button>`).join('')}
  ${action(complete?'Repeat session':seconds||started?'Resume session':'Start '+w.label+' session','startWork()')}${coachRow()}${planLink(0)}</div>${playerStrip()}`
 }
@@ -1399,14 +1585,23 @@ function mix(){return `<div class="inset"><div class="row"><h2>DJ mix</h2><small
 function addWater(d){water=Math.max(0,water+d);$('cups').textContent=water}
 function food(){
  let values=sums()
+ const analysis=currentAnalysis()
+ const today=new Date().getDay()
+ const rhythm=analysis.rhythm.week[(today+6)%7]
+ const target=rhythm.kcal
  return `<div class="feature mealHero"><div class="headline"><small>Tuesday / Food diary</small><h1>Nutrition</h1></div></div><div class="inset">
- <div class="row"><h2>${values[0].toLocaleString('en-US')} kcal</h2><b>${Math.abs(2000-values[0])} ${values[0]>2000?'over':'left'}</b></div>
- <div class="meter"><i style="width:${Math.min(100,values[0]/20)}%"></i></div>
- <div class="macros">${['Protein','Carbs','Fat'].map((v,i)=>'<span>'+v+'<b>'+values[i+1]+' g</b></span>').join('')}</div>
+ ${journeySummaryCard()}
+ <div class="row"><h2>${values[0].toLocaleString('en-US')} kcal</h2><b>${Math.abs(target-values[0])} ${values[0]>target?'over':'left'}</b></div>
+ <p class="small">${rhythm.training?'Training day':'Recovery day'} target · ${target} kcal · P ${rhythm.protein} g · C ${rhythm.carbs} g · F ${rhythm.fat} g</p>
+ <div class="meter"><i style="width:${Math.min(100,values[0]/Math.max(1,target)*100)}%"></i></div>
+ <div class="macros">${['Protein','Carbs','Fat'].map((v,i)=>'<span>'+v+'<b>'+values[i+1]+' / '+[rhythm.protein,rhythm.carbs,rhythm.fat][i]+' g</b></span>').join('')}</div>
+ <div class="weekRhythm">${analysis.rhythm.week.map(day=>'<div class="'+(day.training?'train':'rest')+'"><small>'+day.day+'</small><b>'+day.kcal+'</b><em>'+(day.training?'Train':'Rest')+'</em></div>').join('')}</div>
+ <p class="small">${escapeText((analysis.notes&&analysis.notes.foodNote)||('Daily average '+analysis.daily.kcal+' kcal from BMR '+analysis.start.bmr+' and TDEE '+analysis.tdee+'. Training days run higher; recovery days run a little lower.'))}</p>
+ ${analysis.meals.map(meal=>'<div class="day"><small>'+meal.slot+'</small><div><b>'+meal.kcal+' kcal · '+meal.protein+' g protein</b><div class="sub">'+meal.text+'</div></div></div>').join('')}
  ${action('Log a meal','editMeal(-1)')}
  <div class="line"><b>Water</b><button aria-label="Remove cup" class="disc" onclick="addWater(-1)">−</button><span><b id="cups">${water}</b> / 8 cups</span><button aria-label="Add cup" class="disc" onclick="addWater(1)">+</button></div>
  ${entries.map((item,i)=>`<button class="line entry" onclick="editMeal(${i})">${item[6]?'<img src="'+item[6]+'" alt="">':''}<span>${escapeText(item[1])}<em>${item[0]}</em></span><b>${item[2]} kcal ›</b></button>`).join('')}
- ${planLink(1)}<p class="small">Sample daily targets · Tap a meal to edit.</p></div>`
+ ${planLink(1)}<p class="small">Targets come from your analyzed plan. Tap a meal to edit the diary.</p></div>`
 }
 function editMeal(i){selected=i;mealImg=entries[i]?.[6]||'';openScreen('log')}
 function log(){
@@ -1421,6 +1616,6 @@ function log(){
 }
 function fillMeal(){$('dish').value='Chickpea bowl';[470,18,59,18].forEach((v,i)=>$('food'+i).value=v);if(!mealImg)$('mealPic').src=mealImg='Lunch.png'}
 function saveMeal(e){e.preventDefault();const item=[$('kind').value,$('dish').value,...[0,1,2,3].map(i=>+$('food'+i).value),mealImg];if(selected<0)entries.push(item);else entries[selected]=item;openScreen('food')}
-restoreProfileMedia().finally(()=>openScreen('home'))
+ restoreProfileMedia().finally(()=>{currentAnalysis();openScreen('home')})
 
 </script></html>
