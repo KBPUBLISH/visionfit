@@ -442,6 +442,30 @@
     return out.toDataURL('image/png');
   }
 
+  async function viewFromSaved(saved, view) {
+    if (!saved || !saved.photo || !saved.calipers || !saved.width || !saved.height) return null;
+    const img = await loadImage(saved.photo);
+    const canvas = document.createElement('canvas');
+    canvas.width = saved.width;
+    canvas.height = saved.height;
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const mask = saved.mask && saved.mask.length === saved.width * saved.height
+      ? saved.mask
+      : new Uint8Array(saved.width * saved.height);
+    return {
+      src: saved.src || saved.photo,
+      view,
+      width: saved.width,
+      height: saved.height,
+      canvas,
+      mask,
+      landmarks: null,
+      calipers: saved.calipers,
+      cutout: saved.cutout || saved.photo,
+      photo: saved.photo
+    };
+  }
+
   async function analyzeView(src, view) {
     await ensureModels();
     const img = await loadImage(src);
@@ -551,6 +575,23 @@
       state.measures = null;
       state.status = 'idle';
       state.error = '';
+    },
+    async restoreSaved(saved) {
+      if (!saved || !saved.front || !saved.side) return false;
+      const front = await viewFromSaved(saved.front, 'front');
+      const side = await viewFromSaved(saved.side, 'side');
+      if (!front || !side) return false;
+      state.heightCm = clamp(+saved.heightCm || state.heightCm, 90, 230);
+      state.sex = saved.sex === 'male' ? 'male' : 'female';
+      state.overlay = saved.overlay !== false;
+      state.cutout = !!saved.cutout;
+      state.views.front = front;
+      state.views.side = side;
+      state.measures = saved.measures || null;
+      if (!state.measures) computeMeasures();
+      state.status = state.measures ? 'ready' : 'idle';
+      state.error = '';
+      return state.status === 'ready';
     }
   };
 })(window);
