@@ -266,7 +266,7 @@ function flip(i){
  saveProfile()
 }
 async function requestGoalLook(build, photo){
- const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month:12,build,sex:scanSex,photo,measures:currentMeasures()})})
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(renderPayload(12,build,photo,12))})
  const text=await res.text()
  let data={}
  try{data=text?JSON.parse(text):{}}catch{}
@@ -517,6 +517,36 @@ function currentMeasures(){
  const m=homeMeasures().current
  return {chest:m.chest,waist:m.waist,hips:m.hips,shoulders:m.shoulders,bicep:m.bicep,forearm:m.forearm,wrist:m.wrist,thigh:m.thigh,heightCm,weightKg,bodyFat:m.bodyFat}
 }
+function goalMeasuresFor(build, start=currentMeasures()){
+ const drop=build===0?8:build===1?5:3
+ const chestGain=build===2?4:build===1?2:0.4
+ const shoulderGain=build===2?3:build===1?1.5:0.2
+ const armGain=build===2?2:build===1?1:0.2
+ const goalFat=build===0?(scanSex==='male'?12:20):build===1?(scanSex==='male'?15:23):(scanSex==='male'?14:22)
+ const goal={...start}
+ if(start.waist)goal.waist=Math.max(60,+(start.waist-drop).toFixed(1))
+ if(start.chest)goal.chest=+(start.chest+chestGain).toFixed(1)
+ if(start.shoulders)goal.shoulders=+(start.shoulders+shoulderGain).toFixed(1)
+ if(start.hips&&start.waist)goal.hips=+(start.hips+(goal.waist-start.waist)).toFixed(1)
+ if(start.bicep)goal.bicep=+(start.bicep+armGain).toFixed(1)
+ if(start.forearm)goal.forearm=+(start.forearm+armGain*0.4).toFixed(1)
+ if(start.thigh)goal.thigh=+(start.thigh+(build===2?1.5:build===1?0.6:-0.4)).toFixed(1)
+ if(start.bodyFat)goal.bodyFat=+(start.bodyFat>goalFat?goalFat:start.bodyFat).toFixed(1)
+ return goal
+}
+function renderPayload(month, build, photo, planLength=plan.length||12, previousMonth=0, startPhoto=null){
+ const start=currentMeasures()
+ return {month,build,sex:scanSex,photo,startPhoto:startPhoto&&startPhoto!==photo?startPhoto:null,previousMonth,planLength,measures:start,start,goal:goalMeasuresFor(build,start)}
+}
+function previousMilestone(month){
+ for(let m=month-1;m>=3;m--) if(monthRenders[m])return m
+ return 0
+}
+function refreshRenderViews(){
+ if(step===4)planPage()
+ else if(step===3)timeline()
+ else if(page==='home')openScreen('home')
+}
 function measurePanel(){
  const rows=VFScan.measureList()
  const fat=VFScan.state.measures&&VFScan.state.measures.bodyFat
@@ -688,12 +718,16 @@ async function generatePlanLooks(){
  renderNote='Generating your '+plan.length+'-month looks…'
  try{
   const src=uploadedFront()
-  const photo=src?await renderPhoto(src):null
+  const startPhoto=src?await renderPhoto(src):null
+  let previousPhoto=startPhoto, previousMonth=0
   for(let target=0; target<=plan.length; target+=3){
    renderNote='Generating '+(target?target+' mo':'Start')+' look…'
-   const data=await requestRender(target, photo)
+   refreshRenderViews()
+   const data=await requestRender(target, previousPhoto, previousMonth, startPhoto)
    monthRenders[target]=data.image
    saveProfile()
+   refreshRenderViews()
+   if(data.image){previousPhoto=await renderPhoto(data.image); previousMonth=target}
   }
   renderNote='Your '+plan.length+'-month looks are ready. Illustrative, not predicted results.'
  }catch(error){
@@ -899,8 +933,8 @@ async function renderPhoto(src){
  ctx.drawImage(img,0,0,canvas.width,canvas.height)
  return canvas.toDataURL('image/jpeg',0.9)
 }
-async function requestRender(month, photo){
- const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({month,build:plan.build,sex:scanSex,photo,measures:currentMeasures()})})
+async function requestRender(month, photo, previousMonth=0, startPhoto=null){
+ const res=await fetch('/api/body-render',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(renderPayload(month,plan.build,photo,plan.length||12,previousMonth,startPhoto))})
  const text=await res.text()
  let data={}
  try{data=text?JSON.parse(text):{}}catch{}
@@ -918,8 +952,20 @@ async function generateMonth(i){
  else if(page==='home')openScreen('home')
  try{
   const src=uploadedFront()
-  const photo=src?await renderPhoto(src):null
-  const data=await requestRender(i, photo)
+  const startPhoto=src?await renderPhoto(src):null
+  for(let step=3; step<i; step+=3){
+   if(monthRenders[step])continue
+   const prior=previousMilestone(step)
+   const priorPhoto=prior&&monthRenders[prior]?await renderPhoto(monthRenders[prior]):startPhoto
+   renderNote='Generating month '+step+' render…'
+   refreshRenderViews()
+   const stepData=await requestRender(step, priorPhoto, prior, startPhoto)
+   monthRenders[step]=stepData.image
+   saveProfile()
+  }
+  const previousMonth=previousMilestone(i)
+  const previousPhoto=previousMonth&&monthRenders[previousMonth]?await renderPhoto(monthRenders[previousMonth]):startPhoto
+  const data=await requestRender(i, previousPhoto, previousMonth, startPhoto)
   monthRenders[i]=data.image
   saveProfile()
   renderNote=data.mode==='edit'?'Rendered from your front photo. Illustrative, not a prediction.':'Generated preview because no front photo is uploaded yet. Illustrative, not a prediction.'
@@ -936,13 +982,16 @@ async function generateProgression(){
  if(step===3)timeline()
  try{
   const src=uploadedFront()
-  const photo=src?await renderPhoto(src):null
+  const startPhoto=src?await renderPhoto(src):null
+  let previousPhoto=startPhoto, previousMonth=0
   for(const target of [3,6,9,12].filter(value=>value<=plan.length)){
    renderNote='Generating month '+target+' render…'
-   if(step===3)timeline()
-   const data=await requestRender(target, photo)
+   refreshRenderViews()
+   const data=await requestRender(target, previousPhoto, previousMonth, startPhoto)
    monthRenders[target]=data.image
    saveProfile()
+   refreshRenderViews()
+   if(data.image){previousPhoto=await renderPhoto(data.image); previousMonth=target}
   }
   renderNote=photo?'Progression renders used your front photo. Illustrative, not predicted results.':'Progression renders are illustrative, not predicted results.'
  }catch(error){
