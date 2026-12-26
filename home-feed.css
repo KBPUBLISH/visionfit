@@ -6,7 +6,9 @@ body.suite.home footer{display:none}
 .feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scroll-behavior:smooth;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;background:#0c0c0b}
 .snap{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;color:#fff}
 .snapPad{height:100%;padding:28px 28px 32px 22px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px}
-.snapMeasure .snapPad,.snapFood .snapPad,.snapBody .snapPad{justify-content:center}
+.snapMeasure .snapPad,.snapFood .snapPad,.snapBody .snapPad{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:24px}
+.snapMeasure .snapPad>*,.snapFood .snapPad>*,.snapBody .snapPad>*{flex-shrink:0}
+.snapMeasure,.snapFood{overflow:hidden}
 .snap .kicker,.snap small{color:var(--y)}
 .snap h1{margin:0;font-size:min(16vw,64px);line-height:.94;color:#fff}
 .snap h2{margin:0;font-size:34px;color:#fff}
@@ -27,13 +29,12 @@ body.suite.home footer{display:none}
 .monthCarousel{display:flex;flex-direction:column;gap:10px;min-height:0;background:#fff}
 .monthTrack{display:flex;gap:18px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;touch-action:pan-x;-webkit-overflow-scrolling:touch;background:#fff}
 .monthSlide{flex:0 0 100%;width:100%;min-width:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#fff;text-align:center;padding:0 12px 2px;overflow:hidden}
-.monthVisual{background:#fff;height:min(30dvh,220px);overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.monthVisual{background:#fff;height:min(24dvh,180px);overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
 .monthVisual img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;object-position:center bottom;background:#fff;user-select:none;-webkit-user-drag:none;pointer-events:none}
 .monthCopy{background:#fff;position:relative;z-index:1;padding-top:8px;overflow:hidden}
 .monthName{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:italic 800 22px/1 Impact,'Arial Narrow',sans-serif;letter-spacing:.4px;text-transform:uppercase;color:#111}
 .monthMeta{display:block;margin-top:4px;font:700 11px/1.2 Arial;letter-spacing:.6px;text-transform:uppercase}
 .monthNums{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-top:8px;font:700 12px/1.3 Arial;color:#333}
-.monthNums span:last-child{grid-column:1 / -1}
 .monthNums b{font:500 20px/1 Impact,'DIN Condensed',sans-serif;color:#111}
 .monthNums em{font-style:normal;color:#8a7400}
 .monthActions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;max-width:100%}
@@ -47,7 +48,7 @@ body.suite.home footer{display:none}
 .trainFocus{margin:0 0 4px;color:#555}
 .train .inset{padding-bottom:18px}
 .train .feature.short{height:min(52vw,230px)}
-.monthPills{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.monthPills{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none;min-height:40px}
 .monthPills button{flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:99px;background:#f1f1ed;font-size:12px;font-weight:700}
 .monthPills button[aria-pressed=true]{background:var(--y);color:#111}
 .monthNote{margin:0;text-align:center;font:italic 12px Arial;color:#555}
@@ -65,6 +66,43 @@ body.suite.home footer{display:none}
 .measureHome b{font:500 26px/1 Impact,'DIN Condensed',sans-serif}
 .measureHome em{font-style:normal;font-size:12px;color:#8a7400;margin-left:6px}
 .fatLine{margin-top:8px;font-weight:700}
+.compPanel{margin-top:10px;padding:12px;border-radius:16px;background:#fff;border:1px solid #e6e6e1;color:#121212}
+.compPanel.compact{margin-top:14px;background:#1c1c1c;border-color:#333;color:#fff}
+.compTitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.compTitle small{color:#8a7400}
+.compTitle b{font:italic 800 16px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+.compRow{padding:8px 0;border-top:1px solid #ecece7}
+.compPanel.compact .compRow{border-top-color:#333}
+.compHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.compHead small{color:#666;letter-spacing:.4px}
+.compPanel.compact .compHead small,.compPanel.compact .compVal small,.compNote{color:#bbb}
+.compVal{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+.compVal b{font:500 26px/1 Impact,'DIN Condensed',sans-serif}
+.compVal small{color:#666}
+.badge{font:800 10px/1 Arial;letter-spacing:.5px;text-transform:uppercase;padding:4px 7px;border-radius:99px;background:#ecece7;color:#333}
+.badge.standard,.badge.estimate{background:#e7f6d8;color:#215c12}
+.badge.low,.badge.verylow{background:#e4eefc;color:#1d4f91}
+.badge.high{background:#fde8c8;color:#8a4b00}
+.rangeBar{position:relative;height:8px;margin-top:7px;border-radius:99px;background:#ecece7}
+.compPanel.compact .rangeBar{background:#333}
+.rangeBar .std{position:absolute;top:0;bottom:0;border-radius:99px;background:#cfe8b4}
+.rangeBar b{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#111;border:2px solid #fff}
+.compPanel.compact .rangeBar b{background:var(--y);border-color:#111}
+.compNote{margin:8px 0 0;font-size:11px;color:#777}
+.journeyCard{margin:12px 0 8px;padding:12px;border-radius:16px;background:#111;color:#fff}
+.journeyCard small{display:block;color:var(--y);font:800 11px/1.2 Arial;letter-spacing:.6px;text-transform:uppercase}
+.journeyCard b{display:block;margin-top:4px;font:italic 800 20px/1 Impact,'Arial Narrow',sans-serif;text-transform:uppercase}
+.journeyCard p{margin:8px 0;color:#ddd;font-size:13px}
+.journeyStats{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.journeyStats span{font-size:11px;color:#bbb}
+.journeyStats b{display:inline;margin:0 0 0 4px;font:700 13px/1 Arial;color:#fff;text-transform:none}
+.weekRhythm{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0}
+.weekRhythm div{padding:8px 2px;border-radius:10px;background:#f1f1ed;text-align:center}
+.weekRhythm .train{background:#fff6b0}
+.weekRhythm small,.weekRhythm em{display:block;font:700 9px/1.2 Arial;letter-spacing:.3px;text-transform:uppercase;color:#666}
+.weekRhythm b{display:block;margin:3px 0;font:500 14px/1 Impact,'DIN Condensed',sans-serif}
+.snapFood .journeyCard,.snapMeasure .compPanel{width:100%}
+.panel.dark .compPanel.compact .compTitle b,.panel.dark .compVal b{color:#fff}
 .snapFood{background:#fff;color:#121212}
 .snapFood h2{color:#121212}
 .snapFood p{color:#555}
@@ -80,7 +118,7 @@ body.suite.home footer{display:none}
 .feedRail{position:absolute;right:7px;top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:8px;width:auto;padding:10px 6px;border-radius:99px;background:#00000055}
 .feedRail button{width:8px;height:8px;border-radius:99px;background:#ffffffaa;padding:0}
 .feedRail button[aria-current=true]{height:20px;background:var(--y)}
-.snapMeasure .feedHint,.snapFood .feedHint{color:#888}
+.snapMeasure .feedHint,.snapFood .feedHint{display:none}
 .feedHint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font:700 10px/1 Arial;letter-spacing:1.2px;text-transform:uppercase;color:#ffffff88;pointer-events:none}
 .snapMeasure .feedHint,.snapFood .feedHint{color:#999}
 @media(prefers-reduced-motion:reduce){.feed{scroll-behavior:auto}}

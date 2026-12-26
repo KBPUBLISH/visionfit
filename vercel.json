@@ -2,6 +2,9 @@
   "functions": {
     "api/body-render.js": {
       "maxDuration": 60
+    },
+    "api/plan-analysis.js": {
+      "maxDuration": 30
     }
   }
 }
