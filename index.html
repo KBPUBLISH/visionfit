@@ -23,7 +23,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3,.num{font-family:Impact,'DIN Condensed','Arial Narr
 <script src="scanner.js"></script>
 <script>
 const $=id=>document.getElementById(id),names=['Waist','Chest','Upper arm','Thigh'],sample=[91,102,34,55,83,108,37,58],months=['Start','3 mo','6 mo','9 mo','12 mo'],positions=[145,393,641,893,1144,1397]
-let vals=sample.slice(),photos=[],step=3,month=2,spin,scan,custom=false,focusName='Build strength'
+let vals=sample.slice(),photos=[],step=3,month=2,spin,scan,custom=false,timelineReady=false,focusName='Build strength'
 let heightCm=168,weightKg=68,units='metric',scanSex='female',scanBusy=false
 const PROFILE_STORE='visionfit.profile'
 const PROFILE_DB='visionfit-profile'
@@ -85,7 +85,7 @@ function savedView(view){
 }
 function profileSnapshot(){
  return {
-  version:2,heightCm,weightKg,units,scanSex,vals:vals.slice(),custom,
+  version:2,heightCm,weightKg,units,scanSex,vals:vals.slice(),custom,timelineReady,
   plan:{...plan},draft:draft?{...draft}:null,analyzedPlan,analysisNote,
   workoutCalendar,planStartedOn,absorbedDays,keepOriginalOn,
   measures:VFScan.state.measures,overlay:VFScan.state.overlay,cutout:VFScan.state.cutout,
@@ -110,6 +110,7 @@ function loadProfile(){
   if(saved.absorbedDays&&typeof saved.absorbedDays==='object')absorbedDays={...saved.absorbedDays}
   if(saved.keepOriginalOn)keepOriginalOn=saved.keepOriginalOn
   custom=!!saved.custom
+  timelineReady=!!saved.timelineReady
   return saved
  }catch(e){return null}
 }
@@ -174,6 +175,7 @@ async function restoreProfileMedia(){
    })
   }
   if(plan.length){months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')}
+  if(!timelineReady&&custom&&monthRenders.some(Boolean))timelineReady=true
   setProfileStatus('Profile saved on this device')
  }catch(e){
   setProfileStatus('Could not restore the saved profile')
@@ -245,10 +247,12 @@ function cover(){window.scrollTo(0,0);
  document.body.classList.add('cover')
  const photo=goalLookPhoto()
  $('app').innerHTML=`<div class="goalLooks" id="goalLooks"><div class="goalLooksHead"><b>Choose your goal</b><span>Your body, three looks</span></div>
+ ${hasSavedTimeline()?'<button type="button" class="btn secondary" onclick="openSavedTimeline()">Back to my timeline</button>':''}
  <div class="goalLookGrid">${builds.map((name,i)=>goalLookCard(i)).join('')}</div>
  <p class="goalLookStatus" id="goalLookStatus">${photo?'Generating your Lean, Athletic, and Muscular looks…':'Upload a front photo to generate looks of your own body.'}</p>
  ${photo?'':'<button type="button" class="btn" onclick="generateGoalLooks()">Generate my 3 goal looks</button>'}
- <button class="btn" onclick="preferences()">Set my timeline <span>→</span></button></div>`
+ <button class="btn" onclick="preferences()">Set my timeline <span>→</span></button>
+</div>`
  flip(draft.build)
  if(photo&&!goalLooks.some(Boolean)&&!goalLookBusy)generateGoalLooks()
 }
@@ -740,6 +744,20 @@ function choose(key,value){
 function choices(key,title,list){
  return '<div class="setting"><b>'+title+'</b><div class="choices">'+list.map(([v,label])=>'<button type="button" data-field="'+key+'" data-value="'+v+'" aria-pressed="'+(v===draft[key])+'" onclick="choose(\''+key+'\','+v+')">'+label+'</button>').join('')+'</div></div>'
 }
+function hasSavedTimeline(){
+ return !!(timelineReady||monthRenders.some(Boolean))
+}
+function openSavedTimeline(){
+ month=0
+ go(3)
+}
+function openGoals(){
+ if(hasSavedTimeline())openSavedTimeline()
+ else go(2)
+}
+function changeGoal(){
+ go(2)
+}
 function goals(){
  draft={...plan};cover()
 }
@@ -762,7 +780,7 @@ function preferences(){
  $('edit').onsubmit=e=>{e.preventDefault();go(4);generatePlanLooks()}
 }
 function commit(){
- plan={...draft};applyGoalTargets();custom=true
+ plan={...draft};applyGoalTargets();custom=true;timelineReady=true
  if(plan.duration===30||plan.duration===45||plan.duration===60)workoutMins=plan.duration
  months.length=1;for(let j=3;j<=plan.length;j+=3)months.push(j+' mo')
  month=0;phase=0;mode=0
@@ -770,6 +788,7 @@ function commit(){
  analyzedPlan=null
  analyzeJourney()
  saveProfile()
+ saveProfileNow()
 }
 async function generatePlanLooks(){
  if(renderBusy)return
@@ -814,7 +833,7 @@ function planPage(tab=mode){
  const habit=['Add a fruit or vegetable to each meal. Pack a snack for longer walks.','Plan a grain, protein and vegetables for lunch and dinner. Pack a snack on training days.','Choose a protein source at each meal. Keep a protein and grain snack ready for training days.'][b]
  const analysis=currentAnalysis()
  const meals=(tab?analysis.meals:[]).map(meal=>`<div class="day"><small>${meal.slot}</small><div><b>${meal.kcal} kcal · ${meal.text}</b><div class="sub">${meal.protein} g protein · daily average ${analysis.daily.kcal} kcal</div></div>`).join('')
- const left=`<div class="panel pad"><div class="row"><span class="kicker">${builds[b]} &nbsp; / &nbsp; ${L} months</span><button class="small" onclick="go(2)">Edit goals ↗</button></div>
+ const left=`<div class="panel pad"><div class="row"><span class="kicker">${builds[b]} &nbsp; / &nbsp; ${L} months</span><button class="small" onclick="changeGoal()">Change Goal ↗</button></div>
  <h2>${focuses[b]}</h2><div class="tabs switch"><button class="${tab?'':'selected'}" onclick="planPage(0)">Workout plan</button><button class="${tab?'selected':''}" onclick="planPage(1)">Nutrition goals</button></div>
  ${journeySummaryCard()}
  <b>${tab?nutritionLevels[plan.nutrition||0]+' nutrition · Analyzed day':gear[kit]+' · '+days+' days a week · '+(plan.duration||45)+' min'}</b>
@@ -832,12 +851,12 @@ function planPage(tab=mode){
  layout('My plan',left,right)
 }
 function timeline(){
- layout('Body goal',checkinPanel()+`<div class="panel"><div class="stageHead row"><h3 id="period"></h3><button class="pill" id="play" onclick="cycle()">▶ Play timeline</button></div>
+ layout('Body goal','<div class="goalTopActions"><button type="button" class="btn secondary" onclick="changeGoal()">Change Goal</button></div>'+checkinPanel()+`<div class="panel"><div class="stageHead row"><h3 id="period"></h3><button class="pill" id="play" onclick="cycle()">▶ Play timeline</button></div>
  <div class="view" id="wheel" aria-label="Body goal carousel">${months.map((m,i)=>'<button class="slide" aria-label="View '+m+'" onclick="pick('+i+')">'+timelineFigure(i)+'</button>').join('')}
  <button class="arrow" aria-label="Previous quarter" onclick="pick(month-1)">‹</button><button class="arrow next" aria-label="Next quarter" onclick="pick(month+1)">›</button></div>
  <div class="tabs">${months.map((m,i)=>'<button onclick="pick('+i+')">'+m+'</button>').join('')}</div><p class="note" id="status"></p></div>`,
  `<div class="panel dark pad"><span class="kicker" id="label"></span><h2>${builds[plan.build]} · ${plan.length} months</h2><p class="small" id="info"></p><div id="metrics"></div>
- <div class="tray"><button class="btn secondary" onclick="go(0)">Photo setup</button><button class="btn" onclick="go(2)">Edit goals ↗</button></div></div>
+ <div class="tray"><button class="btn secondary" onclick="go(0)">Photo setup</button><button class="btn" onclick="changeGoal()">Change Goal</button></div></div>
  <div class="panel links"><button onclick="mode=0;phase=Math.max(0,month-1);go(4)">Workout plan <span>↗</span></button><button onclick="mode=1;phase=Math.max(0,month-1);go(4)">Nutrition goals <span>↗</span></button></div><p class="small">Targets are spaced evenly across your timeline. Use check-ins to revise your targets. Images are illustrative, not forecasts.</p>`)
  let start,blockUntil=0
  $('wheel').addEventListener('click',e=>{if(performance.now()<blockUntil)e.stopPropagation()},true)
@@ -866,7 +885,7 @@ function draw(){
  const metricRows=[['Waist',stats.waist,startStats.waist],['Chest',stats.chest,startStats.chest],['Hips',stats.hips,startStats.hips]]
  $('metrics').innerHTML=metricRows.map(([label,now,was])=>{const delta=toDisplayLength(now-was);return '<div class="row metric"><b>'+label+'</b><strong>'+(month?(delta>0?'+':'')+delta.toFixed(1)+' '+lengthUnit():'Start')+'</strong><span class="num">'+formatLength(now)+' <small>'+lengthUnit()+'</small></span></div>'}).join('')+'<div class="row metric"><b>Height</b><strong>Profile</strong><span class="num">'+formatHeight(heightCm)+'</span></div><div class="row metric"><b>Weight</b><strong>'+(month?(weightDelta>0?'+':'')+formatWeight(weightDelta)+' '+weightUnit():'Start')+'</strong><span class="num">'+formatWeight(point.weightKg)+' <small>'+weightUnit()+'</small></span></div><div class="row metric"><b>BMI</b><strong>'+point.ratings.bmi.status+'</strong><span class="num">'+point.bmi.toFixed(1)+'</span></div>'+compositionPanel(month*3,true)
 }
-async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;analyzedPlan=null;analysisNote='';workoutCalendar={};planStartedOn=VFAccount.localDateKey(new Date());absorbedDays={};keepOriginalOn='';VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
+async function resetDemo(){photos.forEach(revokePhoto);photos=[];vals=sample.slice();plan={build:1,length:12,days:3,kit:1,diet:0,duration:45,nutrition:1,experience:1};months.splice(1,4,'3 mo','6 mo','9 mo','12 mo');phase=mode=0;custom=false;timelineReady=false;month=2;heightCm=168;weightKg=68;units='metric';scanSex='female';scanBusy=false;goalLooks=[null,null,null];goalLookNote=['','',''];monthRenders=[];monthPhotos.forEach(url=>URL.revokeObjectURL(url));monthPhotos=[];draft=null;analyzedPlan=null;analysisNote='';workoutCalendar={};planStartedOn=VFAccount.localDateKey(new Date());absorbedDays={};keepOriginalOn='';VFScan.reset();await clearSavedProfile();setProfileStatus('Profile cleared');go(2)}
 document.onkeydown=e=>{if($('goalLooks')&&['ArrowLeft','ArrowRight'].includes(e.key))flip(draft.build+(e.key==='ArrowLeft'?-1:1));if(step===3&&['ArrowLeft','ArrowRight'].includes(e.key))pick(month+(e.key==='ArrowLeft'?-1:1))}
 const routes=['Home','Train','Scan','Food','Goals'],paths=['M3 10L12 3l9 7v11h-6v-7H9v7H3z','M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4','M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M12 8.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6M8.8 16.2c.5-1.8 1.8-2.7 3.2-2.7s2.7.9 3.2 2.7','M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 2-5 11h5',icons[2]],coachPath='M2 10v4m5-8v12m5-16v20m5-16v12m5-8v4'
 const icon=path=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
@@ -1039,7 +1058,7 @@ const entries=[['Breakfast','Berry oats',400,21,52,12],['Lunch','Chicken rice bo
 const sums=()=>[2,3,4,5].map(k=>entries.reduce((s,e)=>s+e[k],0))
 const escapeText=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const clock=t=>[Math.floor(t/60),Math.floor(t%60)].map(v=>String(v).padStart(2,'0')).join(':')
-const jump=i=>i===2?startScan():i===4?go(2):openScreen(['home','train','food'][i===3?2:i])
+const jump=i=>i===2?startScan():i===4?openGoals():openScreen(['home','train','food'][i===3?2:i])
 function navigation(n){
  const scan=n===0||n===1
  const goal=n>=2

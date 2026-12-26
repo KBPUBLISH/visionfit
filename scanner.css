@@ -69,6 +69,8 @@
 .goalLookCard em{margin-top:6px;font-style:normal;font-size:12px;color:#8a3b12}
 .goalLookStatus{margin:12px 2px;color:#555;font-size:13px}
 .goalLooks .btn{margin-top:10px}
+.goalTopActions{padding:12px 16px 0}
+.goalTopActions .btn{height:44px}
 .saveProfile{font-size:12px;font-weight:800;text-decoration:underline}
 .timelineEstimate{margin:16px 0 0;padding:14px;border-radius:16px;background:#111;color:#fff}
 .tuning .planTimeline{margin:0 0 10px}
